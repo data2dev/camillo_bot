@@ -6,7 +6,7 @@
 - [x] Implement monthly EDGAR collection, year-over-year persistence, earnings filing dates, and adjusted-return comparisons.
 - [x] Validate the report with a replay that exercises a signal, the entry and exit dates, the benchmark, and a baseline month.
 - [x] Run the original cohort with live data. One 2025 holdout signal beat SPY, and both signals across the full run came from ESTC. The result remains inconclusive.
-- [ ] Run the 15-company expansion with the signal rule fixed. Review the 2025 replication and first-half 2026 holdout separately for win rate, lead time, concentration, and returns against SPY and the same stocks’ other months.
+- [x] Run the 15-company expansion with the signal rule fixed. The 2025 replication produced zero signals. Fastly was the sole first-half 2026 holdout signal and beat SPY by 35.40 percentage points. Three of seven calibration signals beat SPY. The run confirms the rule is selective. Evidence for a high win rate remains insufficient. [Expanded SEC run](https://github.com/data2dev/camillo_bot/actions/runs/48941941845)
 - [ ] Investigate ambiguous company mentions and verify release dates for any candidate signals before interpreting lead time. Treat a sparse holdout as inconclusive.
 
 ## 2. YouTube backtest
