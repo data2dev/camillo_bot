@@ -81,6 +81,42 @@ def time_key(field, day):
     return quarter(day) if field == "quarter" else day[:7]
 
 
+def write_market_caps(output, coverage):
+    annual = defaultdict(dict)
+    for row in coverage:
+        year = row["month"][:4]
+        key = row["cik"] or row["ticker"]
+        existing = annual[year].get(key)
+        if existing is None or (row.get("market_cap") and not existing.get("market_cap")):
+            annual[year][key] = row
+    columns = (
+        "year", "ticker", "cik", "company", "sector", "market_cap_date", "market_cap",
+        "rank_among_known_caps", "eligibility", "detail",
+    )
+    output_rows = []
+    checks = []
+    for year, members in sorted(annual.items()):
+        ordered = sorted(
+            members.values(),
+            key=lambda row: (-float(row.get("market_cap") or 0), row["ticker"]),
+        )
+        known_excluded = [
+            float(row["market_cap"]) for row in ordered
+            if row.get("market_cap") and row["eligibility"] == "top_ten_excluded"
+        ]
+        cutoff = min(known_excluded, default=float("inf"))
+        over_cutoff = [
+            row["ticker"] for row in ordered
+            if row["eligibility"] == "eligible" and float(row.get("market_cap") or 0) > cutoff
+        ]
+        checks.append((year, len(known_excluded), over_cutoff))
+        for rank, row in enumerate(ordered, 1):
+            result = {**row, "year": year, "rank_among_known_caps": rank if row.get("market_cap") else None}
+            output_rows.append([result.get(field) for field in columns])
+    write_csv(output / "market_caps.csv", columns, output_rows)
+    return checks
+
+
 def combine(inputs: Path, output: Path, expected, config, pilot):
     output.mkdir(parents=True, exist_ok=True)
     coverage, trades, counts = [], [], []
@@ -187,13 +223,20 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
             f"issuer-months. Of the known estimates, {below:,} are below $10 billion.", "",
         ]
     if config.get("fund_ticker"):
+        checks = write_market_caps(output, coverage)
         lines += [
             "The universe uses the latest Vanguard N-PORT portfolio publicly filed by each "
             "signal date, with Alphabet and Meta added before the ten-issuer exclusion.",
             "Unmatched holdings retain their CUSIPs and stay visible in coverage. "
             "Market caps are estimated in USD at the preceding year-end.",
             f"Market caps were available for {sum(bool(row.get('market_cap')) for row in coverage):,}"
-            f"/{len(coverage):,} total issuer-months, including the excluded names.", "",
+            f"/{len(coverage):,} total issuer-months, including the excluded names. "
+            "See market_caps.csv for one row per historical issuer and year.", "",
+            "| Signal year | Excluded issuers with cap estimates | Included tickers above the smallest verified exclusion |",
+            "|---|---:|---|",
+            *(f"| {year} | {known} | {', '.join(tickers) if tickers else '—'} |"
+              for year, known, tickers in checks),
+            "",
         ]
     elif no_cap_floor:
         lines += [

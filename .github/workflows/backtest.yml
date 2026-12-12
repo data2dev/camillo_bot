@@ -129,6 +129,12 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - uses: actions/cache@v5
+        if: inputs.cohort == 'vgt'
+        with:
+          path: data/backtest/sp500/edgar
+          key: vgt-universe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vgt-universe-v1-
       - id: prepare
         env:
           INDEX: ${{ inputs.cohort }}
@@ -139,7 +145,7 @@ jobs:
           if [ "$INDEX" = nasdaq100 ]; then shard_count=8; fi
           if [ "$INDEX" = vgt ]; then shard_count=16; fi
           if [ "$PILOT" = true ]; then shard_count=1; fi
-          if ! python -m backtest.sp500 --index "$INDEX" prepare --output data/backtest/sp500 --shards "$shard_count" +            > "$RUNNER_TEMP/universe.log" 2>&1; then
+          if ! python -m backtest.sp500 --index "$INDEX" prepare --output data/backtest/sp500 --shards "$shard_count" > "$RUNNER_TEMP/universe.log" 2>&1; then
             cat "$RUNNER_TEMP/universe.log"
             detail=$(tail -n 1 "$RUNNER_TEMP/universe.log")
             printf '::error title=Universe preparation failed::%s\n' "${detail//%/%25}"
