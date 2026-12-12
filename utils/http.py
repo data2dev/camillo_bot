@@ -18,13 +18,19 @@ class JsonClient:
         self.interval = interval
         self.next_request = {}
 
-    def get(self, url: str, *, max_age: float | None = None):
+    def get(self, url: str, *, max_age: float | None = None, validate=None):
         key = hashlib.sha256(url.encode()).hexdigest()
         cached = self.cache / f"{key}.json"
         if cached.exists() and (
             max_age is None or time.time() - cached.stat().st_mtime <= max_age
         ):
-            return json.loads(cached.read_text(encoding="utf-8"))
+            try:
+                payload = json.loads(cached.read_text(encoding="utf-8"))
+                if validate:
+                    validate(payload)
+                return payload
+            except ValueError:
+                LOG.warning("Refreshing an invalid cached response from %s", urlsplit(url).hostname)
 
         host = urlsplit(url).hostname
         request = Request(url, headers={"User-Agent": self.user_agent})
@@ -34,13 +40,15 @@ class JsonClient:
             try:
                 with urlopen(request, timeout=30) as response:
                     payload = json.load(response)
+                if validate:
+                    validate(payload)
                 break
             except HTTPError as error:
                 if error.code not in {429, 500, 502, 503, 504} or attempt == 3:
                     raise
                 retry_after = error.headers.get("Retry-After", "")
                 delay = max(2**attempt, int(retry_after)) if retry_after.isdigit() else 2**attempt
-            except (URLError, TimeoutError):
+            except (URLError, TimeoutError, ValueError):
                 if attempt == 3:
                     raise
                 delay = 2**attempt

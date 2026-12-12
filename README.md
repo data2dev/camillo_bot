@@ -12,6 +12,8 @@ GitHub Actions runs the offline tests on Python 3.11 and 3.12 on pushes and pull
 2. Once this code is on the repository's default branch, open **Actions → SEC backtest → Run workflow** and choose the cohort.
 3. Read the run summary and download the `sec-backtest` artifact. It contains the Markdown report, one row per evaluated month in `events.csv`, and the input snapshots `counts.csv`, `earnings.csv`, and `prices.csv`. Check **Data errors** if the workflow fails after collecting some inputs.
 
+To retry an incomplete run, select the same cohort and enter the earlier run ID under `resume_run`. Use a run with the same search settings. The workflow reuses saved counts and requests the missing months.
+
 The workflow uses EDGAR full-text hit counts, 8-K Item 2.02 filings, and Yahoo Finance adjusted closes. All thresholds and dates are in [settings.yaml](config/settings.yaml), and ticker/term mappings are in [backtest_cases.yaml](config/backtest_cases.yaml).
 
 - **Original** covers MongoDB (MDB), Datadog (DDOG), and Elasticsearch (ESTC), with 2023–24 calibration and a 2025 holdout.

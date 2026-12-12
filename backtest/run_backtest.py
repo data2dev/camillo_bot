@@ -100,6 +100,10 @@ def run_sec(args):
         settings["history_start"], settings["evaluation_end"].replace(day=1) - timedelta(days=1),
     ))
     count_input = read_observations(args.counts, "month", "count", count_value) if args.counts else None
+    resume_counts = (
+        read_observations(args.resume_counts, "month", "count", count_value)
+        if args.resume_counts else {}
+    )
     earnings_input = read_observations(args.earnings, "date") if args.earnings else None
     price_input = read_observations(args.prices, "date", "adjusted_close", price_value) if args.prices else None
     edgar = None
@@ -134,10 +138,12 @@ def run_sec(args):
         LOG.info("Collecting inputs for %s (%s)", ticker, term)
         try:
             if count_input is None:
-                counts = {
-                    month: edgar.mention_count(term, month, month_end(month), settings["forms"])
-                    for month in count_months
-                }
+                counts = all_counts.setdefault(ticker, {})
+                saved = resume_counts.get(ticker, {})
+                for month in count_months:
+                    counts[month] = saved[month] if month in saved else edgar.mention_count(
+                        term, month, month_end(month), settings["forms"],
+                    )
             else:
                 missing = [month for month in count_months if month not in count_input[ticker]]
                 if missing:
@@ -172,7 +178,7 @@ def run_sec(args):
     sources = ", ".join(
         f"{name} ({'CSV' if path else provider})"
         for name, path, provider in (
-            ("mentions", args.counts, "EDGAR full-text"),
+            ("mentions", args.counts, "EDGAR full-text with saved counts" if args.resume_counts else "EDGAR full-text"),
             ("earnings", args.earnings, "EDGAR submissions"),
             ("prices", args.prices, "Yahoo Finance"),
         )
@@ -205,11 +211,13 @@ def main():
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),
         ("output", Path("data/backtest/sec"), "Report and CSV output directory"),
-        ("counts", None, "Replay mentions from a counts CSV"),
         ("earnings", None, "Replay earnings dates from an earnings CSV"),
         ("prices", None, "Replay adjusted closing prices from a prices CSV"),
     ):
         sec.add_argument(f"--{name}", type=Path, default=default, help=help_text)
+    counts = sec.add_mutually_exclusive_group()
+    counts.add_argument("--counts", type=Path, help="Replay mentions from a complete counts CSV")
+    counts.add_argument("--resume-counts", type=Path, help="Reuse counts from a previous run of the same cohort")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:

@@ -1,10 +1,12 @@
 import csv
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from backtest.report import signal_quality, write_csv
@@ -13,6 +15,7 @@ from backtest.walk_forward import annual_decisions
 from collectors.sec import Edgar, SEARCH, SUBMISSIONS
 from signals.trends import detect, months
 from utils.config import load_section
+from utils.http import JsonClient
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -139,6 +142,18 @@ class SecBacktestTest(unittest.TestCase):
 
 
 class EdgarTest(unittest.TestCase):
+    def test_invalid_edgar_body_is_retried_and_never_cached(self):
+        with tempfile.TemporaryDirectory() as directory:
+            edgar = Edgar(JsonClient(Path(directory), "test"))
+            bad = b'{"error":"temporary"}'
+            good = b'{"hits":{"total":{"value":17,"relation":"eq"}}}'
+            start, end = date(2025, 2, 1), date(2025, 2, 28)
+            with patch("utils.http.urlopen", side_effect=[io.BytesIO(bad), io.BytesIO(good)]) as get:
+                with patch("utils.http.time.sleep"):
+                    self.assertEqual(edgar.mention_count("Intel", start, end, ["8-K"]), 17)
+                    self.assertEqual(edgar.mention_count("Intel", start, end, ["8-K"]), 17)
+            self.assertEqual(get.call_count, 2)
+
     def test_query_and_earnings_archive(self):
         class Client:
             @staticmethod

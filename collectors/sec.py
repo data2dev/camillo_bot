@@ -8,6 +8,16 @@ SUBMISSIONS = "https://data.sec.gov/submissions/"
 SEARCH = "https://efts.sec.gov/LATEST/search-index"
 
 
+def validate_search(payload):
+    try:
+        total = payload["hits"]["total"]
+        if type(total["value"]) is int and total.get("relation") in {"eq", "gte"}:
+            return
+    except (KeyError, TypeError):
+        pass
+    raise ValueError("EDGAR response has no usable hit count")
+
+
 class Edgar:
     def __init__(self, client: JsonClient):
         self.client = client
@@ -20,7 +30,10 @@ class Edgar:
             "enddt": end.isoformat(),
             "forms": ",".join(forms),
         })
-        total = self.client.get(f"{SEARCH}?{params}")["hits"]["total"]
+        try:
+            total = self.client.get(f"{SEARCH}?{params}", validate=validate_search)["hits"]["total"]
+        except ValueError as error:
+            raise ValueError(f"{term}, {start} through {end}: {error}") from error
         if total.get("relation") != "eq":
             raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
         return int(total["value"])
