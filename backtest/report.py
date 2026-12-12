@@ -127,7 +127,7 @@ def sensitivity_report(output, periods, outcomes, sensitivity_outcomes):
     fixed = first_signals_by_earnings(outcomes)
     lines = [
         "## Sensitivity to looser screens", "",
-        "Exploratory replay of previously examined periods. Each variant changes one setting. "
+        "Exploratory replay of previously examined periods. Growth and persistence vary by rule. "
         "A win requires a positive stock return and a return above the benchmark.", "",
         "| Period | Rule | Signals | Wins/scored | Mean excess return |",
         "|---|---|---:|---:|---:|",
@@ -141,8 +141,8 @@ def sensitivity_report(output, periods, outcomes, sensitivity_outcomes):
 
     lines += [
         "", "Events are matched on ticker and next earnings filing across the full replay. "
-        "Use the earliest signal per event and rule. Positive lead gain means the looser "
-        "screen fired earlier. Signals without a matched earnings date are counted above.", "",
+        "Use the earliest signal per event and rule. Positive lead gain means the variant "
+        "fired earlier. Signals without a matched earnings date are counted above.", "",
         "| Period | Rule | New earnings events | New wins/scored | "
         "Shared events | Shared events flagged earlier | Median lead gain (days) |",
         "|---|---|---:|---:|---:|---:|---:|",
