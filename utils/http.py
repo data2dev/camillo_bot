@@ -12,10 +12,11 @@ LOG = logging.getLogger(__name__)
 
 
 class JsonClient:
-    def __init__(self, cache: Path, user_agent: str, interval: float = 0.25):
+    def __init__(self, cache: Path, user_agent: str, interval: float = 0.25, *, shared_queue=False):
         self.cache = cache
         self.user_agent = user_agent
         self.interval = interval
+        self.shared_queue = shared_queue
         self.next_request = {}
 
     def get(self, url: str, *, max_age: float | None = None, validate=None):
@@ -33,10 +34,11 @@ class JsonClient:
                 LOG.warning("Refreshing an invalid cached response from %s", urlsplit(url).hostname)
 
         host = urlsplit(url).hostname
+        queue = "all" if self.shared_queue else host
         request = Request(url, headers={"User-Agent": self.user_agent})
         for attempt in range(4):
-            time.sleep(max(0, self.next_request.get(host, 0) - time.monotonic()))
-            self.next_request[host] = time.monotonic() + self.interval
+            time.sleep(max(0, self.next_request.get(queue, 0) - time.monotonic()))
+            self.next_request[queue] = time.monotonic() + self.interval
             try:
                 with urlopen(request, timeout=30) as response:
                     payload = json.load(response)

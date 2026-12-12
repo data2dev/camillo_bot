@@ -37,6 +37,12 @@ class Edgar:
             )
 
     def _mention_count(self, term: str, start: date, end: date, forms: list[str]) -> int:
+        total = self.search(term, start, end, forms)["total"]
+        if total.get("relation") != "eq":
+            raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
+        return int(total["value"])
+
+    def search(self, term: str, start: date, end: date, forms: list[str]) -> dict:
         params = urlencode({
             "q": f'"{term}"',
             "dateRange": "custom",
@@ -45,12 +51,9 @@ class Edgar:
             "forms": ",".join(forms),
         })
         try:
-            total = self.client.get(f"{SEARCH}?{params}", validate=validate_search)["hits"]["total"]
+            return self.client.get(f"{SEARCH}?{params}", validate=validate_search)["hits"]
         except ValueError as error:
             raise ValueError(f"{term}, {start} through {end}: {error}") from error
-        if total.get("relation") != "eq":
-            raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
-        return int(total["value"])
 
     def shares_as_of(self, cik: str, cutoff: date) -> tuple[int, date, date]:
         facts = self.client.get(f"{COMPANY_FACTS}CIK{int(cik):010d}.json", max_age=86400)["facts"]
@@ -75,9 +78,11 @@ class Edgar:
     def earnings_dates(self, cik: str, ticker: str, start: date, end: date) -> set[date]:
         return set(self.earnings_reports(cik, ticker, start, end))
 
-    def earnings_reports(self, cik: str, ticker: str, start: date, end: date) -> dict[date, date | None]:
+    def earnings_reports(
+        self, cik: str, ticker: str, start: date, end: date, *, historical_ticker: bool = False,
+    ) -> dict[date, date | None]:
         submission = self.client.get(f"{SUBMISSIONS}CIK{int(cik):010d}.json", max_age=86400)
-        if ticker not in submission["tickers"]:
+        if not historical_ticker and ticker not in submission["tickers"]:
             raise ValueError(f"EDGAR submissions for CIK {cik} do not list ticker {ticker}")
         filings = submission["filings"]
         tables = [filings["recent"]]

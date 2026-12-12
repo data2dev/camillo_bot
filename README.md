@@ -56,3 +56,17 @@ python -m backtest.run_backtest sec --cohort expanded \
 Use the same cohort as the downloaded artifact.
 
 The SEC cache and generated reports are local files. Keep live credentials in GitHub Actions secrets or your local environment. See [ROADMAP.md](ROADMAP.md) for the YouTube backtest and later monitoring work.
+
+## S&P 500 backtest
+
+Select `sp500` in **Actions → SEC backtest → Run workflow**. The `sp500_pilot` option checks the workflow on six known names. Leave it off for the historical index universe. The initial full run can take hours. Workers share the SEC work across two jobs at a time with at most approximately six request starts per second in aggregate. The workflow caches requests by shard, backs off on transient errors, and ends a shard's SEC collection if a rate limit persists or access is denied.
+
+The configured run covers January 2024–June 2026 signal dates, with no threshold tuning across that window. It uses $10B+ estimated capitalization and the dated top-ten issuer exclusion at the prior year-end, monthly historical membership, 1.50× growth for two months, and **only** entry at the close before the 8-K report date. Exit is the fifth trading close after the filing, with RSP as the benchmark. The report date is a release-date proxy. Comparing with an earnings calendar archived before each entry would test the ability to schedule a live trade.
+
+Download the `sp500-backtest` artifact:
+
+- `trades.csv` contains the issuer, sector, signal/earnings/entry/exit dates, raw and benchmark-relative returns, per-trade daily-close maximum drawdown and its peak/trough dates, and unscored statuses. Numerical returns and drawdowns are decimals.
+- `summary.csv` groups means, medians, win counts, frequency and drawdown concentration by ticker, sector and quarter. Drawdown shares describe the sum of trade drawdown magnitudes, a different measure from portfolio drawdown.
+- `coverage.csv` records eligibility and scan status for every historical issuer-month requested, including missing metadata, cap, price or shard data. `counts.csv` retains the monthly signal inputs.
+
+Membership uses a pinned [historical reconstruction](https://github.com/fja05680/sp500) and issuer/sector data from [DataHub](https://github.com/datasets/s-and-p-500-companies) and [Wikipedia](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies). Membership and derived sector metadata retain their source attribution under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Some historical names lack public price coverage or delisting proceeds. Keep those cases visible when interpreting the priced subset.

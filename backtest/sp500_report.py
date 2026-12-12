@@ -1,0 +1,130 @@
+import csv
+from collections import Counter, defaultdict
+from pathlib import Path
+from statistics import mean, median
+
+from backtest.report import format_percent, write_csv
+from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS
+
+SUMMARY_FIELDS = (
+    "group", "value", "member_months", "eligible_months", "scanned_eligible_months", "signals",
+    "scored_trades", "wins", "mean_return", "median_return", "mean_excess_return",
+    "median_excess_return", "drawdowns_observed", "mean_max_drawdown", "median_max_drawdown",
+    "worst_max_drawdown", "drawdowns_at_least_20pct", "drawdown_sum_share",
+)
+
+
+def read_csv(path):
+    with path.open(encoding="utf-8", newline="") as source:
+        return list(csv.DictReader(source))
+
+
+def summarize(coverage, trades):
+    eligible = [row for row in coverage if row["eligibility"] == "eligible"]
+    scored = [row for row in trades if row["status"] == "scored"]
+    returns = [float(row["stock_return"]) for row in scored]
+    excess = [float(row["excess_return"]) for row in scored]
+    drawdowns = [float(row["max_drawdown"]) for row in scored if row["max_drawdown"]]
+    return (
+        len(coverage), len(eligible), sum(row["signal_status"] != "unscanned" for row in eligible),
+        sum(row["status"] != "cap_unverified" for row in trades),
+        len(scored), sum(int(row["win"]) for row in scored),
+        mean(returns) if returns else None, median(returns) if returns else None,
+        mean(excess) if excess else None, median(excess) if excess else None,
+        len(drawdowns), mean(drawdowns) if drawdowns else None,
+        median(drawdowns) if drawdowns else None, min(drawdowns) if drawdowns else None,
+        sum(value <= -0.2 for value in drawdowns),
+    )
+
+
+def quarter(day):
+    return f"{day[:4]}-Q{(int(day[5:7]) - 1) // 3 + 1}"
+
+
+def group_rows(coverage, trades):
+    def drawdown_sum(rows):
+        return sum(abs(float(row["max_drawdown"])) for row in rows if row["max_drawdown"])
+
+    total_dd = drawdown_sum(trades)
+    yield ("all", "all", *summarize(coverage, trades), 1.0 if total_dd else None)
+    for field in ("ticker", "sector", "quarter"):
+        cap_groups, trade_groups = defaultdict(list), defaultdict(list)
+        for row in coverage:
+            key = quarter(row["month"]) if field == "quarter" else row[field]
+            cap_groups[key or "Unknown"].append(row)
+        for row in trades:
+            key = quarter(row["signal_date"]) if field == "quarter" else row[field]
+            trade_groups[key or "Unknown"].append(row)
+        for key in sorted(cap_groups.keys() | trade_groups.keys()):
+            selected = trade_groups[key]
+            yield (field, key, *summarize(cap_groups[key], selected),
+                   drawdown_sum(selected) / total_dd if total_dd else None)
+
+
+def combine(inputs: Path, output: Path, expected, config, pilot):
+    output.mkdir(parents=True, exist_ok=True)
+    coverage, trades, counts = [], [], []
+    for directory in sorted(inputs.iterdir()):
+        if not directory.is_dir() or not (directory / "coverage.csv").exists():
+            continue
+        coverage.extend(read_csv(directory / "coverage.csv"))
+        trades.extend(read_csv(directory / "trades.csv"))
+        counts.extend(read_csv(directory / "counts.csv"))
+    key = lambda row: (row["ticker"], row["cik"], row["month"])
+    seen = {key(row) for row in coverage}
+    if len(seen) != len(coverage):
+        raise ValueError("Duplicate issuer-month coverage rows in shard output")
+    missing = [row for row in expected if key(row) not in seen]
+    if seen.difference(key(row) for row in expected):
+        raise ValueError("Unexpected issuer-month coverage rows in shard output")
+    for row in missing:
+        coverage.append({
+            **{field: row[field] for field in COVERAGE_FIELDS if field in row},
+            "eligibility": "unknown", "signal_status": "unscanned", "detail": "Shard output not available",
+        })
+    for filename, columns, records in (
+        ("coverage.csv", COVERAGE_FIELDS, sorted(coverage, key=lambda row: (row["month"], row["ticker"]))),
+        ("trades.csv", TRADE_FIELDS, sorted(trades, key=lambda row: (row["signal_date"], row["ticker"]))),
+        ("counts.csv", ("ticker", "cik", "term", "month", "count"), counts),
+    ):
+        write_csv(output / filename, columns, ([row.get(field) for field in columns] for row in records))
+    write_csv(output / "summary.csv", SUMMARY_FIELDS, group_rows(coverage, trades))
+    (_, eligible, scanned, signals, scored, wins, average, med, excess_mean, _,
+     dd_count, _, dd_median, dd_worst, _) = summarize(coverage, trades)
+    stage = "Pilot" if pilot else "Full historical-universe run"
+    caps = Counter(row["eligibility"] for row in coverage)
+    trade_status = Counter(row["status"] for row in trades)
+    lines = [
+        "# S&P 500 SEC backtest", "",
+        f"**{stage}.** Signal dates from {config['evaluation_start']} through {config['evaluation_end']}.",
+        "Buy at the close of the session before the 8-K report date and sell at the close of "
+        "the fifth session after the filing. Use RSP as the benchmark. A win gains money and beats RSP.", "",
+        f"- Historical issuer-months: {len(coverage):,}. Missing shard results: {len(missing):,}.",
+        f"- Known eligible issuer-months: {eligible:,}. SEC coverage: {scanned:,}/{eligible:,}.",
+        f"- Known eligible signals: {signals:,}. Scored trades: {scored:,}. Wins: {wins:,}.",
+        f"- Mean stock return: {format_percent(average)}. Median: {format_percent(med)}. "
+        f"Mean vs. RSP: {format_percent(excess_mean)}.",
+        f"- Daily-close drawdowns available: {dd_count:,}/{scored:,}. "
+        f"Median max drawdown: {format_percent(dd_median)}. Worst: {format_percent(dd_worst)}.", "",
+        "## Coverage", "",
+        "| Eligibility | Issuer-months |", "|---|---:|",
+        *(f"| {status} | {amount:,} |" for status, amount in sorted(caps.items())),
+        "", "| Signal outcome | Signals |", "|---|---:|",
+        *(f"| {status} | {amount:,} |" for status, amount in sorted(trade_status.items())),
+        "", "## Limitations", "",
+        "Membership is reconstructed from dated public snapshots. A name removed later remains "
+        "eligible while its archived membership lasts. Some removed or renamed stocks lack Yahoo "
+        "history, a dated market cap or a usable earnings report. These rows remain in coverage, "
+        "and observed but unscored signals remain in trades. Results cover the priced subset.",
+        "The year-end market cap and pinned top-ten exclusions apply for each calendar year. "
+        "Shares outstanding are taken from disclosures filed by that snapshot. Membership "
+        "and sector/issuer metadata come from fja05680/sp500 and DataHub, derived from Wikipedia.",
+        "The report date is an earnings-date proxy. Historically announced earnings schedules, "
+        "delisting proceeds and trading costs are outside these observed returns.",
+        "Maximum drawdown is each trade's worst peak-to-trough move on daily adjusted closes, "
+        "including entry and exit. Drawdown shares in summary.csv use the sum of observed "
+        "trade drawdown magnitudes, so they describe concentration rather than portfolio drawdown.",
+        "",
+    ]
+    (output / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    print(f"{stage}: {len(coverage)} issuer-months, {signals} known signals, {scored} priced")
