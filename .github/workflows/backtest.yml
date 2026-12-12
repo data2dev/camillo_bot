@@ -152,6 +152,11 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/universe.log"
+          if [ "$INDEX" = vgt ]; then
+            for detail in "$(tail -n 2 "$RUNNER_TEMP/universe.log" | head -n 1)" "$(tail -n 1 "$RUNNER_TEMP/universe.log")"; do
+              printf '::notice title=VGT universe coverage::%s\n' "${detail//%/%25}"
+            done
+          fi
           python -c 'import json,sys; print("shards=" + json.dumps(list(range(int(sys.argv[1])))))' "$shard_count" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6
         with:
