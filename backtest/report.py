@@ -234,6 +234,22 @@ def growth_tier_report(output, periods, config, sensitivity_outcomes):
     return [*lines, ""]
 
 
+def research_signal_returns(rows):
+    lines = [
+        "## Research-screen signal returns", "",
+        "| Signal date | Ticker | Earnings filing | Stock return | Return vs. SPY | Status |",
+        "|---|---|---|---:|---:|---|",
+    ]
+    for row in sorted((row for row in rows if row.signal), key=lambda row: (row.anchor, row.ticker)):
+        stock = format_percent(row.stock_return)
+        excess = format_percent(row.excess_return)
+        lines.append(
+            f"| {row.anchor} | {row.ticker} | {row.earnings or '—'} | "
+            f"{stock} | {excess} | {row.status} |"
+        )
+    return [*lines, ""]
+
+
 def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by_ratio, sensitivity_outcomes):
     output.mkdir(parents=True, exist_ok=True)
     stage = "Partial run" if errors else "Completed run"
@@ -273,7 +289,9 @@ def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by
     if sensitivity_outcomes:
         lines += ["", *sensitivity_report(output, periods, outcomes, sensitivity_outcomes)]
     if "growth_tiers" in settings:
-        lines += ["", *growth_tier_report(output, periods, settings["growth_tiers"], sensitivity_outcomes)]
+        grid = settings["growth_tiers"]
+        lines += ["", *growth_tier_report(output, periods, grid, sensitivity_outcomes)]
+        lines += ["", *research_signal_returns(sensitivity_outcomes[grid["rules"][0]])]
     lines += [
         "", "## Signals by case", "",
         "| Ticker | First signal | Signals | Scored | Mean lead (calendar days) |",
