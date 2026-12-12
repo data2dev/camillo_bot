@@ -28,3 +28,6 @@ sec_broad:
     start: 2024-01-01
     ratios: [1.5, 1.75, 2.0]
     min_completed_signals: 5
+  sensitivity:
+    1.25× growth: {min_yoy_ratio: 1.25}
+    One-month persistence: {persistence_months: 1}

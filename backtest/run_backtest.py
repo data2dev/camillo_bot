@@ -122,6 +122,8 @@ def run_sec(args):
     walk_forward = settings.get("walk_forward")
     ratios = walk_forward["ratios"] if walk_forward else [settings["min_yoy_ratio"]]
     outcomes_by_ratio = {ratio: [] for ratio in ratios}
+    sensitivity = settings.get("sensitivity", {})
+    sensitivity_outcomes = {label: [] for label in sensitivity}
     all_counts, all_earnings, all_prices = {}, {}, {}
     benchmark_ticker = settings["benchmark"]
     try:
@@ -169,6 +171,10 @@ def run_sec(args):
                         ticker, counts, earnings, prices, benchmark,
                         {**settings, "min_yoy_ratio": ratio},
                     ))
+            for label, overrides in sensitivity.items():
+                sensitivity_outcomes[label].extend(evaluate(
+                    ticker, counts, earnings, prices, benchmark, {**settings, **overrides},
+                ))
             missing_prices = sum(row.status == "missing_prices" for row in rows)
             if missing_prices:
                 errors.append(f"{ticker}: {missing_prices} observations are missing price coverage")
@@ -183,7 +189,9 @@ def run_sec(args):
             ("prices", args.prices, "Yahoo Finance"),
         )
     )
-    write_report(args.output, settings, cases, outcomes, errors, sources, outcomes_by_ratio)
+    write_report(
+        args.output, settings, cases, outcomes, errors, sources, outcomes_by_ratio, sensitivity_outcomes,
+    )
     write_csv(
         args.output / "counts.csv", ("ticker", "month", "count"),
         ((ticker, month, count) for ticker, rows in all_counts.items() for month, count in sorted(rows.items())),

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from backtest.report import signal_quality, write_csv
+from backtest.report import sensitivity_report, signal_quality, write_csv
 from backtest.sec import Outcome, evaluate
 from backtest.walk_forward import annual_decisions
 from collectors.sec import Edgar, SEARCH, SUBMISSIONS
@@ -78,6 +78,21 @@ class SecBacktestTest(unittest.TestCase):
             Outcome("MISSING", *period, signal, "missing_prices"),
         ]
         self.assertEqual(signal_quality(rows), (2, "1/2", "1/2", 1, "+8.00%"))
+
+    def test_sensitivity_counts_earlier_and_new_earnings_events(self):
+        signal = next(detect(self.counts, self.settings))
+        earnings = date(2025, 4, 20)
+
+        def scored(ticker, month, stock_return):
+            return Outcome(ticker, "holdout", date(2025, month, 1), signal, "scored",
+                           earnings=earnings, stock_return=stock_return, excess_return=0.05)
+
+        original = [scored("MDB", 2, 0.10)]
+        looser = [scored("MDB", 1, 0.10), scored("MDB", 3, 0.10), scored("NEW", 1, -0.01)]
+        with tempfile.TemporaryDirectory() as directory:
+            report = sensitivity_report(Path(directory), ["holdout"], original, {"Looser": looser})
+        self.assertIn("| holdout | Looser | 3 | 2/3 | +5.00% |", report)
+        self.assertIn("| holdout | Looser | 1 | 0/1 | 1 | 1 | +31.0 |", report)
 
     def test_annual_recalibration_waits_for_exit_before_using_a_result(self):
         signal = next(detect(self.counts, self.settings))

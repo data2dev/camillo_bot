@@ -12,9 +12,13 @@ on:
           - expanded
           - broad
       resume_run:
-        description: Earlier run ID for the same cohort and search settings, to reuse counts
+        description: Earlier run ID for the same cohort and search settings
         type: string
         required: false
+      replay_inputs:
+        description: Replay all three CSVs from that run without contacting providers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,9 +53,17 @@ jobs:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
           BACKTEST_COHORT: ${{ inputs.cohort }}
           RESUME_RUN: ${{ inputs.resume_run }}
+          REPLAY_INPUTS: ${{ inputs.replay_inputs }}
         run: |
           options=(--cohort "$BACKTEST_COHORT")
-          if [ -n "$RESUME_RUN" ]; then
+          if [ "$REPLAY_INPUTS" = true ]; then
+            if [ -z "$RESUME_RUN" ]; then
+              echo 'An earlier run ID is required to replay inputs.' >&2
+              exit 1
+            fi
+            previous="$RUNNER_TEMP/previous-backtest"
+            options+=(--counts "$previous/counts.csv" --earnings "$previous/earnings.csv" --prices "$previous/prices.csv")
+          elif [ -n "$RESUME_RUN" ]; then
             options+=(--resume-counts "$RUNNER_TEMP/previous-backtest/counts.csv")
           fi
           python -m backtest.run_backtest sec "${options[@]}"

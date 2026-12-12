@@ -1,7 +1,7 @@
 import csv
 from collections import defaultdict
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from backtest.sec import evaluation_periods
 from backtest.walk_forward import annual_decisions, is_win
@@ -114,7 +114,72 @@ def walk_forward_report(output, settings, outcomes_by_ratio):
     return lines
 
 
-def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by_ratio):
+def first_signals_by_earnings(rows):
+    events = {}
+    for row in sorted(rows, key=lambda row: row.anchor):
+        if row.signal and row.earnings:
+            events.setdefault((row.ticker, row.earnings), row)
+    return events
+
+
+def sensitivity_report(output, periods, outcomes, sensitivity_outcomes):
+    fixed = first_signals_by_earnings(outcomes)
+    lines = [
+        "## Sensitivity to looser screens", "",
+        "Exploratory replay of previously examined periods. Each variant changes one setting. "
+        "A win requires a positive stock return and a return above the benchmark.", "",
+        "| Period | Rule | Signals | Wins/scored | Mean excess return |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for period in periods:
+        for label, outcomes_for_rule in (("Original", outcomes), *sensitivity_outcomes.items()):
+            rows = [row for row in outcomes_for_rule if row.signal and row.period == period]
+            scored = [row.excess_return for row in rows if row.status == "scored"]
+            average = format_percent(mean(scored) if scored else None)
+            lines.append(f"| {period} | {label} | {win_summary(rows)} | {average} |")
+
+    lines += [
+        "", "Events are matched on ticker and next earnings filing across the full replay. "
+        "Use the earliest signal per event and rule. Positive lead gain means the looser "
+        "screen fired earlier. Signals without a matched earnings date are counted above.", "",
+        "| Period | Rule | New earnings events | New wins/scored | "
+        "Shared events | Shared events flagged earlier | Median lead gain (days) |",
+        "|---|---|---:|---:|---:|---:|---:|",
+    ]
+    event_rows = []
+    for label, outcomes_for_rule in sensitivity_outcomes.items():
+        events = first_signals_by_earnings(outcomes_for_rule)
+        for period in periods:
+            period_events = {key: row for key, row in events.items() if row.period == period}
+            new = [row for key, row in period_events.items() if key not in fixed]
+            gains = [(fixed[key].anchor - row.anchor).days for key, row in period_events.items() if key in fixed]
+            earlier = sum(gain > 0 for gain in gains)
+            lead = f"{median(gains):+.1f}" if gains else "—"
+            lines.append(
+                f"| {period} | {label} | {win_summary(new)} | {len(gains)} | {earlier} | {lead} |"
+            )
+        for key, row in events.items():
+            original = fixed.get(key)
+            event_rows.append((
+                label, row.period, row.ticker, row.earnings, row.anchor,
+                original.anchor if original else None, row.status, row.stock_return, row.excess_return,
+            ))
+        for key, row in fixed.items():
+            if key not in events:
+                event_rows.append((
+                    label, row.period, row.ticker, row.earnings, None, row.anchor,
+                    "original_only", None, None,
+                ))
+    write_csv(
+        output / "sensitivity_events.csv",
+        ("rule", "period", "ticker", "earnings", "variant_signal", "original_signal",
+         "status", "stock_return", "excess_return"),
+        event_rows,
+    )
+    return [*lines, ""]
+
+
+def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by_ratio, sensitivity_outcomes):
     output.mkdir(parents=True, exist_ok=True)
     stage = "Partial run" if errors else "Completed run"
     periods = evaluation_periods(settings)
@@ -150,6 +215,8 @@ def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by
         lines.append(f"| {period} | {quality} |")
     if "walk_forward" in settings:
         lines += ["", *walk_forward_report(output, settings, outcomes_by_ratio)]
+    if sensitivity_outcomes:
+        lines += ["", *sensitivity_report(output, periods, outcomes, sensitivity_outcomes)]
     lines += [
         "", "## Signals by case", "",
         "| Ticker | First signal | Signals | Scored | Mean lead (calendar days) |",
