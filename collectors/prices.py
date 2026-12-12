@@ -3,18 +3,22 @@ from math import isfinite
 from pathlib import Path
 
 
-def adjusted_closes(ticker: str, start: date, end: date, cache: Path) -> dict[date, float]:
+def price_history(ticker: str, start: date, end: date, cache: Path, *, adjusted: bool):
     import yfinance as yf
 
     cache.mkdir(parents=True, exist_ok=True)
     yf.set_tz_cache_location(str(cache))
-    frame = yf.Ticker(ticker).history(
+    return yf.Ticker(ticker).history(
         start=start.isoformat(),
         end=(end + timedelta(days=1)).isoformat(),
-        auto_adjust=True,
-        actions=False,
+        auto_adjust=adjusted,
+        actions=not adjusted,
         timeout=30,
     )
+
+
+def adjusted_closes(ticker: str, start: date, end: date, cache: Path) -> dict[date, float]:
+    frame = price_history(ticker, start, end, cache, adjusted=True)
     if frame.empty or "Close" not in frame:
         raise ValueError(f"No adjusted price history returned for {ticker}")
     closes = {}
@@ -24,3 +28,15 @@ def adjusted_closes(ticker: str, start: date, end: date, cache: Path) -> dict[da
     if not closes:
         raise ValueError(f"No valid adjusted closing prices returned for {ticker}")
     return closes
+
+
+def snapshot_close(ticker: str, shares_date: date, snapshot: date, cache: Path) -> float:
+    frame = price_history(ticker, shares_date, date.today(), cache, adjusted=False)
+    if frame.empty or "Stock Splits" not in frame:
+        raise ValueError(f"No historical closing price and split data for {ticker}")
+    if frame["Stock Splits"].ne(0).any():
+        raise ValueError(f"A stock split prevents using the simple market-cap estimate for {ticker}")
+    for index, value in frame["Close"].items():
+        if index.date() == snapshot and isfinite(value) and value > 0:
+            return float(value)
+    raise ValueError(f"No valid closing price on {snapshot} for {ticker}")

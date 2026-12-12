@@ -1,11 +1,12 @@
 import re
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from utils.http import JsonClient
 
 SUBMISSIONS = "https://data.sec.gov/submissions/"
 SEARCH = "https://efts.sec.gov/LATEST/search-index"
+COMPANY_FACTS = "https://data.sec.gov/api/xbrl/companyfacts/"
 
 
 def validate_search(payload):
@@ -37,6 +38,26 @@ class Edgar:
         if total.get("relation") != "eq":
             raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
         return int(total["value"])
+
+    def shares_as_of(self, cik: str, cutoff: date) -> tuple[int, date, date]:
+        facts = self.client.get(f"{COMPANY_FACTS}CIK{int(cik):010d}.json", max_age=86400)["facts"]
+        candidates = []
+        for namespace, tag in (
+            ("dei", "EntityCommonStockSharesOutstanding"),
+            ("us-gaap", "CommonStockSharesOutstanding"),
+        ):
+            share_facts = facts.get(namespace, {}).get(tag, {}).get("units", {}).get("shares", [])
+            for fact in share_facts:
+                if fact["form"] not in {"10-K", "10-Q", "10-K/A", "10-Q/A"} or fact["val"] <= 0:
+                    continue
+                filed = date.fromisoformat(fact["filed"])
+                measured = date.fromisoformat(fact["end"])
+                if cutoff - timedelta(days=180) <= measured <= filed <= cutoff:
+                    candidates.append((measured, filed, namespace == "dei", int(fact["val"])))
+        if not candidates:
+            raise ValueError(f"No qualifying shares outstanding filing for CIK {cik} by {cutoff}")
+        measured, filed, _, shares = max(candidates)
+        return shares, measured, filed
 
     def earnings_dates(self, cik: str, ticker: str, start: date, end: date) -> set[date]:
         submission = self.client.get(f"{SUBMISSIONS}CIK{int(cik):010d}.json", max_age=86400)

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from backtest.report import sensitivity_report, signal_quality, write_csv
 from backtest.sec import Outcome, evaluate
 from backtest.walk_forward import annual_decisions
-from collectors.sec import Edgar, SEARCH, SUBMISSIONS
+from collectors.sec import COMPANY_FACTS, Edgar, SEARCH, SUBMISSIONS
 from signals.trends import detect, months
 from utils.config import load_section
 from utils.http import JsonClient
@@ -164,6 +164,23 @@ class SecBacktestTest(unittest.TestCase):
 
 
 class EdgarTest(unittest.TestCase):
+    def test_market_cap_uses_only_share_count_already_filed_at_cutoff(self):
+        class Client:
+            @staticmethod
+            def get(url, **kwargs):
+                if url != f"{COMPANY_FACTS}CIK0001441816.json":
+                    raise AssertionError(url)
+                return {"facts": {"dei": {"EntityCommonStockSharesOutstanding": {
+                    "units": {"shares": [
+                        {"end": "2024-10-01", "filed": "2024-11-01", "val": 100, "form": "10-Q"},
+                        {"end": "2024-12-01", "filed": "2025-01-05", "val": 200, "form": "10-K"},
+                        {"end": "2024-11-01", "filed": "2024-12-01", "val": 300, "form": "S-3"},
+                    ]},
+                }}}}
+
+        shares = Edgar(Client()).shares_as_of("1441816", date(2024, 12, 31))
+        self.assertEqual(shares, (100, date(2024, 10, 1), date(2024, 11, 1)))
+
     def test_invalid_edgar_body_is_retried_and_never_cached(self):
         with tempfile.TemporaryDirectory() as directory:
             edgar = Edgar(JsonClient(Path(directory), "test"))

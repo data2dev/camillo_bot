@@ -11,12 +11,13 @@ on:
           - original
           - expanded
           - broad
+          - small
       resume_run:
         description: Earlier run ID for the same cohort and search settings
         type: string
         required: false
       replay_inputs:
-        description: Replay all three CSVs from that run without contacting providers
+        description: Replay input CSVs from that run without contacting providers
         type: boolean
         default: false
 
@@ -63,6 +64,9 @@ jobs:
             fi
             previous="$RUNNER_TEMP/previous-backtest"
             options+=(--counts "$previous/counts.csv" --earnings "$previous/earnings.csv" --prices "$previous/prices.csv")
+            if [ "$BACKTEST_COHORT" = small ]; then
+              options+=(--market-caps "$previous/market_caps.csv")
+            fi
           elif [ -n "$RESUME_RUN" ]; then
             options+=(--resume-counts "$RUNNER_TEMP/previous-backtest/counts.csv")
           fi

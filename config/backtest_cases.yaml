@@ -39,6 +39,20 @@ sec_broad:
   - {ticker: SNPS, cik: '0000883241', term: Synopsys}
   - {ticker: VRSN, cik: '0001014473', term: VeriSign}
   - {ticker: WDAY, cik: '0001327811', term: Workday}
+sec_small:
+  - {ticker: AOSL, cik: '0001387467', term: Alpha and Omega Semiconductor}
+  - {ticker: ATEN, cik: '0001580808', term: A10 Networks}
+  - {ticker: BHE, cik: '0000863436', term: Benchmark Electronics}
+  - {ticker: CEVA, cik: '0001173489', term: CEVA}
+  - {ticker: CLFD, cik: '0000796505', term: Clearfield}
+  - {ticker: CTS, cik: '0000026058', term: CTS Corporation}
+  - {ticker: ICHR, cik: '0001652535', term: Ichor Holdings}
+  - {ticker: MXL, cik: '0001288469', term: MaxLinear}
+  - {ticker: OSPN, cik: '0001044777', term: OneSpan}
+  - {ticker: PDFS, cik: '0001120914', term: PDF Solutions}
+  - {ticker: PLAB, cik: '0000810136', term: Photronics}
+  - {ticker: QNST, cik: '0001117297', term: QuinStreet}
+  - {ticker: YEXT, cik: '0001614178', term: Yext}
 youtube:
   - {name: Medicube, ticker: 278470.KS, expected: alert}
   - {name: Labubu, ticker: 9992.HK, expected: alert}

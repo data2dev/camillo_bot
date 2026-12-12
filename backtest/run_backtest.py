@@ -8,7 +8,8 @@ from datetime import date, timedelta
 from math import isfinite
 from pathlib import Path
 
-from backtest.report import write_csv, write_report
+from backtest.market_cap import estimate_market_cap, load_cap_estimates
+from backtest.report import write_csv, write_market_cap_report, write_report
 from backtest.sec import evaluate, evaluation_periods
 from collectors.prices import adjusted_closes
 from collectors.sec import Edgar
@@ -85,6 +86,9 @@ def validate_settings(settings):
         minimum = walk_forward["min_completed_signals"]
         if type(minimum) is not int or minimum < 1:
             raise ValueError("The number of completed training signals must be a positive integer")
+    if cap := settings.get("market_cap"):
+        if cap["snapshot"] >= start or not 0 < cap["minimum"] < cap["maximum"]:
+            raise ValueError("Market-cap bounds must be positive and the snapshot must precede evaluation")
 
 
 def run_sec(args):
@@ -106,8 +110,10 @@ def run_sec(args):
     )
     earnings_input = read_observations(args.earnings, "date") if args.earnings else None
     price_input = read_observations(args.prices, "date", "adjusted_close", price_value) if args.prices else None
+    cap_settings = settings.get("market_cap")
+    cap_input = load_cap_estimates(args.market_caps, cap_settings["snapshot"]) if args.market_caps else None
     edgar = None
-    if count_input is None or earnings_input is None:
+    if count_input is None or earnings_input is None or (cap_settings and cap_input is None):
         contact = os.environ.get("SEC_CONTACT_EMAIL", "").strip()
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", contact):
             raise ValueError("Set SEC_CONTACT_EMAIL to a real contact email for live EDGAR requests")
@@ -119,6 +125,25 @@ def run_sec(args):
         return {day: price for day, price in price_input[ticker].items() if start <= day <= cutoff}
 
     errors, outcomes = [], []
+    cap_estimates = []
+    if cap_settings:
+        qualified = []
+        for case in cases:
+            ticker = case["ticker"]
+            try:
+                estimate = (
+                    cap_input[ticker] if cap_input is not None else estimate_market_cap(
+                        case, cap_settings["snapshot"], edgar, args.cache / "prices",
+                    )
+                )
+                cap_estimates.append(estimate)
+                if cap_settings["minimum"] <= estimate.market_cap <= cap_settings["maximum"]:
+                    qualified.append(case)
+            except (KeyError, OSError, ValueError, RuntimeError) as error:
+                errors.append(f"{ticker} market cap: {error}")
+        cases = qualified
+        if not cases:
+            errors.append("No companies qualified for the market-cap cohort")
     walk_forward = settings.get("walk_forward")
     ratios = walk_forward["ratios"] if walk_forward else [settings["min_yoy_ratio"]]
     outcomes_by_ratio = {ratio: [] for ratio in ratios}
@@ -192,6 +217,8 @@ def run_sec(args):
     write_report(
         args.output, settings, cases, outcomes, errors, sources, outcomes_by_ratio, sensitivity_outcomes,
     )
+    if cap_settings:
+        write_market_cap_report(args.output, cap_settings, cap_estimates)
     write_csv(
         args.output / "counts.csv", ("ticker", "month", "count"),
         ((ticker, month, count) for ticker, rows in all_counts.items() for month, count in sorted(rows.items())),
@@ -214,19 +241,22 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
     subcommands = parser.add_subparsers(dest="backtest", required=True)
     sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
-    sec.add_argument("--cohort", choices=("original", "expanded", "broad"), default="original")
+    sec.add_argument("--cohort", choices=("original", "expanded", "broad", "small"), default="original")
     for name, default, help_text in (
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),
         ("output", Path("data/backtest/sec"), "Report and CSV output directory"),
         ("earnings", None, "Replay earnings dates from an earnings CSV"),
         ("prices", None, "Replay adjusted closing prices from a prices CSV"),
+        ("market-caps", None, "Replay the small-cohort market-cap snapshot from a CSV"),
     ):
         sec.add_argument(f"--{name}", type=Path, default=default, help=help_text)
     counts = sec.add_mutually_exclusive_group()
     counts.add_argument("--counts", type=Path, help="Replay mentions from a complete counts CSV")
     counts.add_argument("--resume-counts", type=Path, help="Reuse counts from a previous run of the same cohort")
     args = parser.parse_args()
+    if args.market_caps and args.cohort != "small":
+        parser.error("--market-caps requires --cohort small")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         return run_sec(args)

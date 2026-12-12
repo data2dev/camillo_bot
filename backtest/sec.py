@@ -20,7 +20,9 @@ class Outcome:
 
 
 def evaluation_periods(settings):
-    periods = {"calibration": settings["evaluation_start"]}
+    periods = {}
+    if settings["evaluation_start"] < settings["holdout_start"]:
+        periods["calibration"] = settings["evaluation_start"]
     if "replication_start" in settings:
         periods["replication"] = settings["replication_start"]
     periods["holdout"] = settings["holdout_start"]

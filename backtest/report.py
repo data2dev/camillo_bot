@@ -123,17 +123,17 @@ def first_signals_by_earnings(rows):
     return events
 
 
-def sensitivity_report(output, periods, outcomes, sensitivity_outcomes):
+def sensitivity_report(output, periods, outcomes, sensitivity_outcomes, baseline_label="Original"):
     fixed = first_signals_by_earnings(outcomes)
     lines = [
         "## Sensitivity to looser screens", "",
-        "Exploratory replay of previously examined periods. Growth and persistence vary by rule. "
+        "Growth and persistence vary by rule. "
         "A win requires a positive stock return and a return above the benchmark.", "",
         "| Period | Rule | Signals | Wins/scored | Mean excess return |",
         "|---|---|---:|---:|---:|",
     ]
     for period in periods:
-        for label, outcomes_for_rule in (("Original", outcomes), *sensitivity_outcomes.items()):
+        for label, outcomes_for_rule in ((baseline_label, outcomes), *sensitivity_outcomes.items()):
             rows = [row for row in outcomes_for_rule if row.signal and row.period == period]
             scored = [row.excess_return for row in rows if row.status == "scored"]
             average = format_percent(mean(scored) if scored else None)
@@ -234,10 +234,10 @@ def growth_tier_report(output, periods, config, sensitivity_outcomes):
     return [*lines, ""]
 
 
-def research_signal_returns(rows):
+def research_signal_returns(rows, benchmark):
     lines = [
         "## Research-screen signal returns", "",
-        "| Signal date | Ticker | Earnings filing | Stock return | Return vs. SPY | Status |",
+        f"| Signal date | Ticker | Earnings filing | Stock return | Return vs. {benchmark} | Status |",
         "|---|---|---|---:|---:|---|",
     ]
     for row in sorted((row for row in rows if row.signal), key=lambda row: (row.anchor, row.ticker)):
@@ -287,11 +287,19 @@ def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by
     if "walk_forward" in settings:
         lines += ["", *walk_forward_report(output, settings, outcomes_by_ratio)]
     if sensitivity_outcomes:
-        lines += ["", *sensitivity_report(output, periods, outcomes, sensitivity_outcomes)]
+        label = (
+            f"{settings['min_yoy_ratio']:.2f}× for {settings['persistence_months']} months"
+            if "market_cap" in settings else "Original"
+        )
+        lines += ["", *sensitivity_report(output, periods, outcomes, sensitivity_outcomes, label)]
     if "growth_tiers" in settings:
         grid = settings["growth_tiers"]
         lines += ["", *growth_tier_report(output, periods, grid, sensitivity_outcomes)]
-        lines += ["", *research_signal_returns(sensitivity_outcomes[grid["rules"][0]])]
+        lines += ["", *research_signal_returns(
+            sensitivity_outcomes[grid["rules"][0]], settings["benchmark"],
+        )]
+    elif "market_cap" in settings:
+        lines += ["", *research_signal_returns(outcomes, settings["benchmark"])]
     lines += [
         "", "## Signals by case", "",
         "| Ticker | First signal | Signals | Scored | Mean lead (calendar days) |",
@@ -339,5 +347,34 @@ def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by
              row.signal.ratio if row.signal else None, row.status, row.earnings, row.entry,
              row.exit, row.stock_return, row.excess_return)
             for row in outcomes
+        ),
+    )
+
+
+def write_market_cap_report(output, settings, estimates):
+    minimum, maximum = settings["minimum"], settings["maximum"]
+    lines = [
+        "", "## Market-cap eligibility", "",
+        f"Estimated caps on {settings['snapshot']} from last disclosed shares outstanding "
+        f"and the closing price. Include companies between ${minimum:,.0f} and ${maximum:,.0f}. "
+        "The candidate list is retrospective and omits delisted companies.", "",
+        "| Ticker | Estimated cap | Shares date | Filing date | Included |",
+        "|---|---:|---|---|---|",
+    ]
+    for item in estimates:
+        included = "Yes" if minimum <= item.market_cap <= maximum else "No"
+        lines.append(
+            f"| {item.ticker} | ${item.market_cap / 1_000_000:,.0f}M | {item.shares_date} | "
+            f"{item.filing_date} | {included} |"
+        )
+    with (output / "report.md").open("a", encoding="utf-8") as report:
+        report.write("\n".join([*lines, ""]))
+    write_csv(
+        output / "market_caps.csv",
+        ("ticker", "snapshot", "shares", "shares_date", "filing_date", "close", "market_cap", "included"),
+        (
+            (row.ticker, row.snapshot, row.shares, row.shares_date, row.filing_date, row.close,
+             row.market_cap, minimum <= row.market_cap <= maximum)
+            for row in estimates
         ),
     )
