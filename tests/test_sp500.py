@@ -4,12 +4,45 @@ from datetime import date
 from pathlib import Path
 
 from backtest.report import write_csv
+from backtest.nasdaq_universe import membership_snapshots
 from backtest.sp500_report import combine, deduplicate_trades
-from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, trade_drawdown
+from backtest.sp500_scan import (
+    COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, mention_history, trade_drawdown,
+)
 from signals.trends import Signal
 
 
 class Sp500Test(unittest.TestCase):
+    def test_reused_counts_require_only_the_missing_month(self):
+        january, february = date(2025, 1, 1), date(2025, 2, 1)
+
+        class Edgar:
+            def mention_count(self, term, start, end, forms):
+                if start != february or end != date(2025, 2, 28):
+                    raise AssertionError((start, end))
+                return 7
+
+        self.assertEqual(
+            mention_history(Edgar(), "Term", january, february, ["8-K"], {january: 4}),
+            {january: 4, february: 7},
+        )
+
+    def test_nasdaq_reconstruction_keeps_former_members_until_the_effective_removal(self):
+        tickers = [f"T{index}" for index in range(99)] + ["OLD"]
+        archive = {2025: {
+            "tickers_on_Jan_1": tickers,
+            "changes": {"2025-02-01": {"difference": ["OLD"], "union": ["NEW"]}},
+        }}
+        crosscheck = [
+            {"opt_in": "2025-01-01", "opt_out": "2025-02-01" if ticker == "OLD" else "", "symbol": ticker}
+            for ticker in tickers
+        ] + [{"opt_in": "2025-02-01", "opt_out": "", "symbol": "NEW"}]
+        config = {"evaluation_start": date(2025, 1, 1), "evaluation_end": date(2025, 2, 1)}
+        january, february = membership_snapshots(config, archive, crosscheck)
+        self.assertIn("OLD", january[2])
+        self.assertNotIn("OLD", february[2])
+        self.assertIn("NEW", february[2])
+
     def test_batch_counts_require_a_complete_page_with_usable_dates(self):
         start, end = date(2025, 1, 1), date(2025, 2, 1)
         hits = [{"_source": {"file_date": "2025-01-25"}}, {"_source": {"file_date": "2025-02-03"}}]

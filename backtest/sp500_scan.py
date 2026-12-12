@@ -22,13 +22,17 @@ TRADE_FIELDS = (
 )
 
 
-def mention_history(edgar, term, start, end, forms):
+def mention_history(edgar, term, start, end, forms, saved=None):
     """Use dated hits only for complete search pages. Otherwise get exact monthly totals."""
-    counts = {}
+    saved = saved or {}
+    counts = {month: count for month, count in saved.items() if start <= month <= end}
     window_start = start
     while window_start <= end:
         window_end = min(shift_month(window_start, 5), end)
-        dates = list(months(window_start, window_end))
+        dates = [month for month in months(window_start, window_end) if month not in counts]
+        if not dates:
+            window_start = shift_month(window_end, 1)
+            continue
         if len(dates) > 1:
             try:
                 page = edgar.search(term, window_start, month_end(window_end), forms)
@@ -143,7 +147,7 @@ def late_trade(member, signal, filings, reports, prices, benchmark, sessions, se
     return row
 
 
-def scan_member(members, config, settings, edgar, price_cache, benchmark):
+def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_counts=None):
     ticker, cik, term = (members[0][key] for key in ("ticker", "cik", "term"))
     coverage = {
         row["month"]: {key: row[key] for key in COVERAGE_FIELDS if key in row} for row in members
@@ -168,19 +172,21 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark):
         LOG.warning("%s prices: %s", ticker, error)
         raw, prices, splits = {}, {}, {}
     years = {}
+    floor = config.get("cap_floor", settings["market_cap"]["minimum"])
+    no_cap_status = "eligible" if floor is None else "cap_unverified"
     for year in sorted({month.year for month in in_scope}):
         snapshot = config["share_snapshots"][year]
         if snapshot not in raw:
-            years[year] = (None, "cap_unverified", "No price on the market-cap snapshot date")
+            years[year] = (None, no_cap_status, "No price on the market-cap snapshot date")
             continue
         try:
             cap = historical_cap(edgar, cik, snapshot, raw, splits)
-        except HTTPError:
-            raise
         except (LookupError, OSError, RuntimeError, ValueError) as error:
-            years[year] = (None, "cap_unverified", str(error))
+            if isinstance(error, HTTPError) and error.code in {403, 429}:
+                raise
+            years[year] = (None, no_cap_status, str(error))
             continue
-        eligibility = "eligible" if cap >= settings["market_cap"]["minimum"] else "below_cap_floor"
+        eligibility = "eligible" if floor is None or cap >= floor else "below_cap_floor"
         years[year] = (cap, eligibility, "")
     for month, row in in_scope.items():
         cap, eligibility, detail = years[month.year]
@@ -195,7 +201,7 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark):
     try:
         counts = mention_history(
             edgar, term, shift_month(min(candidate_months), -warmup),
-            shift_month(max(candidate_months), -1), settings["forms"],
+            shift_month(max(candidate_months), -1), settings["forms"], saved_counts,
         )
     except HTTPError:
         raise

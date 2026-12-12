@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 
 import yaml
 
+from backtest.nasdaq_universe import prepare_nasdaq
 from backtest.report import write_csv
 from backtest.sp500_report import combine, read_csv
 from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, scan_member
@@ -20,7 +21,10 @@ from utils.config import load_section
 from utils.http import JsonClient
 
 LOG = logging.getLogger(__name__)
-PILOT = {"ADI", "APH", "CDW", "FIS", "GEN", "STX"}
+PILOTS = {
+    "sp500": {"ADI", "APH", "CDW", "FIS", "GEN", "STX"},
+    "nasdaq100": {"ADI", "CDW", "MELI", "MRVL", "STX", "WBD"},
+}
 
 
 def write_records(path, fields, rows):
@@ -38,13 +42,29 @@ def skipped_rows(members, detail):
     ]
 
 
-def execute_shard(args, config, settings):
+def sec_client(cache):
     contact = os.environ.get("SEC_CONTACT_EMAIL", "").strip()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", contact):
         raise ValueError("Set SEC_CONTACT_EMAIL for live EDGAR requests")
-    edgar = Edgar(JsonClient(
-        args.cache / "edgar", f"Camillo Bot Research {contact}", interval=0.34, shared_queue=True,
-    ))
+    return JsonClient(cache, f"Camillo Bot Research {contact}", interval=0.34, shared_queue=True)
+
+
+def load_saved_counts(path):
+    saved = defaultdict(dict)
+    if path:
+        for row in read_csv(path):
+            key = row["cik"], row["term"]
+            month = date.fromisoformat(row["month"])
+            count = int(row["count"])
+            if count < 0 or saved[key].get(month, count) != count:
+                raise ValueError(f"Unusable saved count for {key} in {month}")
+            saved[key][month] = count
+    return saved
+
+
+def execute_shard(args, config, settings):
+    edgar = Edgar(sec_client(args.cache / "edgar"))
+    saved = load_saved_counts(args.reuse_counts)
     args.output.mkdir(parents=True, exist_ok=True)
     price_cache = args.cache / "prices"
     benchmark = adjusted_closes(
@@ -52,7 +72,7 @@ def execute_shard(args, config, settings):
     )
     groups = defaultdict(list)
     for row in read_csv(args.universe):
-        if int(row["shard"]) == args.shard and (not args.pilot or row["ticker"] in PILOT):
+        if int(row["shard"]) == args.shard and (not args.pilot or row["ticker"] in PILOTS[args.index]):
             row["month"] = date.fromisoformat(row["month"])
             groups[row["ticker"], row["cik"], row["term"]].append(row)
     coverage, trades, counts = [], [], []
@@ -64,7 +84,7 @@ def execute_shard(args, config, settings):
         LOG.info("Shard %s: %s (%s)", args.shard, ticker, term)
         try:
             stock_coverage, stock_trades, history = scan_member(
-                members, config, settings, edgar, price_cache, benchmark,
+                members, config, settings, edgar, price_cache, benchmark, saved.get((cik, term)),
             )
         except HTTPError as error:
             detail = f"{error.url.split('/')[2]} returned HTTP {error.code}"
@@ -85,8 +105,9 @@ def execute_shard(args, config, settings):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run dated S&P 500 SEC signals and score the pre-earnings entry.")
+    parser = argparse.ArgumentParser(description="Run historical index SEC signals and score the pre-earnings entry.")
     parser.add_argument("--config", type=Path, default=Path("config"))
+    parser.add_argument("--index", choices=("sp500", "nasdaq100"), default="sp500")
     subparsers = parser.add_subparsers(dest="command", required=True)
     build = subparsers.add_parser("prepare")
     build.add_argument("--output", type=Path, required=True)
@@ -97,6 +118,7 @@ def main():
     scan.add_argument("--cache", type=Path, default=Path(".cache/sp500"))
     scan.add_argument("--shard", type=int, required=True)
     scan.add_argument("--pilot", action="store_true")
+    scan.add_argument("--reuse-counts", type=Path)
     report = subparsers.add_parser("combine")
     report.add_argument("--universe", type=Path, required=True)
     report.add_argument("--inputs", type=Path, required=True)
@@ -106,6 +128,9 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with (args.config / "sp500.yaml").open(encoding="utf-8") as source:
         config = yaml.safe_load(source)
+    if args.index == "nasdaq100":
+        with (args.config / "nasdaq100.yaml").open(encoding="utf-8") as source:
+            config.update(yaml.safe_load(source))
     if args.command == "prepare":
         with (args.config / "backtest_cases.yaml").open(encoding="utf-8") as source:
             cohorts = yaml.safe_load(source)
@@ -113,14 +138,18 @@ def main():
             str(int(row["cik"])): row["term"]
             for group in cohorts.values() for row in group if "cik" in row
         }
-        print(f"Prepared {prepare(config, args.output, args.shards, overrides)} issuer-month rows")
+        count = (
+            prepare_nasdaq(config, args.output, args.shards, overrides, sec_client(args.output / "edgar"))
+            if args.index == "nasdaq100" else prepare(config, args.output, args.shards, overrides)
+        )
+        print(f"Prepared {count} issuer-month rows")
     elif args.command == "scan":
         settings = load_section(args.config / "settings.yaml", "sec")
         settings.update(load_section(args.config / "settings.yaml", "sec_large"))
         settings.update({key: config[key] for key in ("evaluation_start", "evaluation_end", "as_of")})
         execute_shard(args, config, settings)
     else:
-        expected = [row for row in read_csv(args.universe) if not args.pilot or row["ticker"] in PILOT]
+        expected = [row for row in read_csv(args.universe) if not args.pilot or row["ticker"] in PILOTS[args.index]]
         combine(args.inputs, args.output, expected, config, args.pilot)
 
 

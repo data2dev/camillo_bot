@@ -33,12 +33,8 @@ def literal_term(name):
     return term or name
 
 
-def prepare(config, output: Path, shards: int, overrides):
-    output.mkdir(parents=True, exist_ok=True)
+def sp500_metadata(config):
     revision = config["members_revision"]
-    membership = csv_url(f"{ARCHIVE}{revision}/{ARCHIVE_FILE}")
-    members_by_date = {date.fromisoformat(row["date"]): row["tickers"] for row in membership}
-    change_days = sorted(members_by_date)
     sources = []
     for item in config["metadata"]:
         base, filename = (ARCHIVE, "sp500.csv") if item.get("archive") else (DATAHUB, "data/constituents.csv")
@@ -49,18 +45,15 @@ def prepare(config, output: Path, shards: int, overrides):
         for row in rows:
             if row.get("CIK") and row.get("Symbol"):
                 metadata[normalize_ticker(row["Symbol"])].append((observed, row))
+    return metadata
 
+
+def write_universe(output, snapshots, metadata, shards, overrides):
+    output.mkdir(parents=True, exist_ok=True)
     output_rows = []
-    for month in months(config["evaluation_start"], config["evaluation_end"]):
-        offset = bisect_right(change_days, month) - 1
-        if offset < 0 or month > change_days[-1]:
-            raise ValueError(f"Membership archive does not cover {month}")
-        membership_date = change_days[offset]
+    for month, membership_date, symbols in snapshots:
         representatives = {}
-        symbols = sorted({normalize_ticker(ticker) for ticker in members_by_date[membership_date].split(",")})
-        if not 490 <= len(symbols) <= 510:
-            raise ValueError(f"Unexpected member count ({len(symbols)}) on {month}")
-        for ticker in symbols:
+        for ticker in sorted(symbols):
             candidates = metadata[ticker]
             previous = [item for item in candidates if item[0] <= month]
             if previous:
@@ -80,3 +73,21 @@ def prepare(config, output: Path, shards: int, overrides):
         output_rows.extend(representatives.values())
     write_csv(output / "universe.csv", FIELDS, output_rows)
     return len(output_rows)
+
+
+def prepare(config, output: Path, shards: int, overrides):
+    revision = config["members_revision"]
+    membership = csv_url(f"{ARCHIVE}{revision}/{ARCHIVE_FILE}")
+    members_by_date = {date.fromisoformat(row["date"]): row["tickers"] for row in membership}
+    change_days = sorted(members_by_date)
+    snapshots = []
+    for month in months(config["evaluation_start"], config["evaluation_end"]):
+        offset = bisect_right(change_days, month) - 1
+        if offset < 0 or month > change_days[-1]:
+            raise ValueError(f"Membership archive does not cover {month}")
+        membership_date = change_days[offset]
+        symbols = {normalize_ticker(ticker) for ticker in members_by_date[membership_date].split(",")}
+        if not 490 <= len(symbols) <= 510:
+            raise ValueError(f"Unexpected member count ({len(symbols)}) on {month}")
+        snapshots.append((month, membership_date, symbols))
+    return write_universe(output, snapshots, sp500_metadata(config), shards, overrides)

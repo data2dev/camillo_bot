@@ -16,10 +16,15 @@ on:
           - large
           - large_fresh
           - sp500
+          - nasdaq100
       sp500_pilot:
-        description: Run only the S&P 500 workflow smoke cases
+        description: Run only the selected index's workflow smoke cases
         type: boolean
         default: false
+      reuse_sp500_counts_run:
+        description: Optional S&P 500 report run ID for reusing matching Nasdaq-100 SEC counts
+        type: string
+        required: false
       resume_run:
         description: Earlier run ID for the same cohort and search settings
         type: string
@@ -34,12 +39,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ inputs.cohort == 'sp500' && inputs.replay_inputs && 'sec-sp500-report' || 'sec-edgar-backtest' }}
+  group: ${{ (inputs.cohort == 'sp500' || inputs.cohort == 'nasdaq100') && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
   sec:
-    if: inputs.cohort != 'sp500'
+    if: inputs.cohort != 'sp500' && inputs.cohort != 'nasdaq100'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -109,7 +114,7 @@ jobs:
           path: data/backtest/sec/
           if-no-files-found: ignore
   sp500_universe:
-    if: inputs.cohort == 'sp500' && !inputs.replay_inputs
+    if: (inputs.cohort == 'sp500' || inputs.cohort == 'nasdaq100') && !inputs.replay_inputs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -125,15 +130,18 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - id: prepare
         env:
+          INDEX: ${{ inputs.cohort }}
           PILOT: ${{ inputs.sp500_pilot }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: |
           shard_count=24
+          if [ "$INDEX" = nasdaq100 ]; then shard_count=8; fi
           if [ "$PILOT" = true ]; then shard_count=1; fi
-          python -m backtest.sp500 prepare --output data/backtest/sp500 --shards "$shard_count"
+          python -m backtest.sp500 --index "$INDEX" prepare --output data/backtest/sp500 --shards "$shard_count"
           python -c 'import json,sys; print("shards=" + json.dumps(list(range(int(sys.argv[1])))))' "$shard_count" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6
         with:
-          name: sp500-universe
+          name: ${{ inputs.cohort }}-universe
           path: data/backtest/sp500/universe.csv
           if-no-files-found: error
   sp500_scan:
@@ -157,31 +165,42 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - uses: actions/download-artifact@v6
         with:
-          name: sp500-universe
+          name: ${{ inputs.cohort }}-universe
           path: data/backtest/sp500/input
+      - uses: actions/download-artifact@v6
+        if: inputs.cohort == 'nasdaq100' && inputs.reuse_sp500_counts_run != ''
+        with:
+          name: sp500-backtest
+          path: data/backtest/sp500/previous
+          run-id: ${{ inputs.reuse_sp500_counts_run }}
+          github-token: ${{ github.token }}
       - uses: actions/cache@v5
         with:
           path: .cache/sp500/edgar
-          key: sp500-edgar-v1-${{ inputs.sp500_pilot }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: sp500-edgar-v1-${{ inputs.sp500_pilot }}-${{ matrix.shard }}-
+          key: ${{ inputs.cohort }}-edgar-v1-${{ inputs.sp500_pilot }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ inputs.cohort }}-edgar-v1-${{ inputs.sp500_pilot }}-${{ matrix.shard }}-
       - name: Scan dated company histories
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          INDEX: ${{ inputs.cohort }}
           SHARD: ${{ matrix.shard }}
           PILOT: ${{ inputs.sp500_pilot }}
         run: |
           options=()
           if [ "$PILOT" = true ]; then options+=(--pilot); fi
-          python -m backtest.sp500 scan --shard "$SHARD" --universe data/backtest/sp500/input/universe.csv \
+          if [ -f data/backtest/sp500/previous/counts.csv ]; then
+            options+=(--reuse-counts data/backtest/sp500/previous/counts.csv)
+          fi
+          python -m backtest.sp500 --index "$INDEX" scan --shard "$SHARD" --universe data/backtest/sp500/input/universe.csv \
             --output data/backtest/sp500/shard "${options[@]}"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: sp500-shard-${{ matrix.shard }}
+          name: ${{ inputs.cohort }}-shard-${{ matrix.shard }}
           path: data/backtest/sp500/shard/
           if-no-files-found: ignore
   sp500_report:
-    if: always() && !cancelled() && inputs.cohort == 'sp500' && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
+    if: always() && !cancelled() && (inputs.cohort == 'sp500' || inputs.cohort == 'nasdaq100') && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
     needs: [sp500_universe, sp500_scan]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -196,33 +215,34 @@ jobs:
       - name: Validate report replay
         if: inputs.replay_inputs && inputs.resume_run == ''
         run: |
-          echo 'An earlier run ID is required to rebuild the S&P 500 report.' >&2
+          echo 'An earlier run ID is required to rebuild the index report.' >&2
           exit 1
       - uses: actions/download-artifact@v6
         with:
-          name: sp500-universe
+          name: ${{ inputs.cohort }}-universe
           path: data/backtest/sp500/universe
           run-id: ${{ inputs.replay_inputs && inputs.resume_run || github.run_id }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v6
         with:
-          pattern: sp500-shard-*
+          pattern: ${{ inputs.cohort }}-shard-*
           path: data/backtest/sp500/shards
           run-id: ${{ inputs.replay_inputs && inputs.resume_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Combine results and coverage
         env:
+          INDEX: ${{ inputs.cohort }}
           PILOT: ${{ inputs.sp500_pilot }}
         run: |
           options=()
           if [ "$PILOT" = true ]; then options+=(--pilot); fi
           mkdir -p data/backtest/sp500/shards
-          python -m backtest.sp500 combine --universe data/backtest/sp500/universe/universe.csv \
+          python -m backtest.sp500 --index "$INDEX" combine --universe data/backtest/sp500/universe/universe.csv \
             --inputs data/backtest/sp500/shards --output data/backtest/sp500/results "${options[@]}"
           cat data/backtest/sp500/results/report.md >> "$GITHUB_STEP_SUMMARY"
-          python -c 'from pathlib import Path; text = Path("data/backtest/sp500/results/report.md").read_text(); print("::notice title=S&P 500 SEC results::" + text.replace("%", "%25").replace("\n", "%0A"))'
+          python -c 'from pathlib import Path; text = Path("data/backtest/sp500/results/report.md").read_text(); print("::notice title=" + text.splitlines()[0].removeprefix("# ") + "::" + text.replace("%", "%25").replace("\n", "%0A"))'
       - uses: actions/upload-artifact@v6
         with:
-          name: sp500-backtest
+          name: ${{ inputs.cohort }}-backtest
           path: data/backtest/sp500/results/
           if-no-files-found: error

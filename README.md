@@ -72,3 +72,9 @@ Download the `sp500-backtest` artifact:
 - `coverage.csv` records eligibility and scan status for every historical issuer-month requested, including missing metadata, cap, price or shard data. `counts.csv` retains the monthly signal inputs.
 
 Membership uses a pinned [historical reconstruction](https://github.com/fja05680/sp500) and issuer/sector data from [DataHub](https://github.com/datasets/s-and-p-500-companies) and [Wikipedia](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies). Membership and derived sector metadata retain their source attribution under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Some historical names lack public price coverage or delisting proceeds. Keep those cases visible when interpreting the priced subset.
+
+## Nasdaq-100 comparison
+
+Select `nasdaq100` in the same workflow to replay the January 2024–June 2026 window with the same SEC threshold, persistence, entry, exit, and RSP benchmark. The cohort uses historical Nasdaq-100 membership and the ten issuer exclusions in `config/nasdaq100.yaml` for each prior year-end. Market cap is reported where available. Membership is the size screen. The workflow checks all monthly snapshots against two pinned [historical](https://github.com/shardul0701/NQ100-Survivorship-bias-data-2004-2026) [archives](https://github.com/unliftedq/index-constitution).
+
+Set `reuse_sp500_counts_run` to a completed S&P 500 report run ID to reuse SEC counts for matching issuers, exact search terms, and months. Files with the same schemas, including trades and drawdowns, are in the `nasdaq100-backtest` artifact.

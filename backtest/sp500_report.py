@@ -119,8 +119,10 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
     stage = "Pilot" if pilot else "Full historical-universe run"
     caps = Counter(row["eligibility"] for row in coverage)
     trade_status = Counter(row["status"] for row in trades)
+    index_name = config.get("index_name", "S&P 500")
+    no_cap_floor = "cap_floor" in config and config["cap_floor"] is None
     lines = [
-        "# S&P 500 SEC backtest", "",
+        f"# {index_name} SEC backtest", "",
         f"**{stage}.** Signal dates from {config['evaluation_start']} through {config['evaluation_end']}.",
         "Buy at the close of the session before the 8-K report date and sell at the close of "
         "the fifth session after the filing. Use RSP as the benchmark. A win gains money and beats RSP.", "",
@@ -153,8 +155,7 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         "history, a dated market cap or a usable earnings report. These rows remain in coverage, "
         "and observed but unscored signals remain in trades. Results cover the priced subset.",
         "The year-end market cap and pinned top-ten exclusions apply for each calendar year. "
-        "Shares outstanding are taken from disclosures filed by that snapshot. Membership "
-        "and sector/issuer metadata come from fja05680/sp500 and DataHub, derived from Wikipedia.",
+        "Shares outstanding are taken from disclosures filed by that snapshot.",
         "The report date is an earnings-date proxy. Historically announced earnings schedules, "
         "delisting proceeds and trading costs are outside these observed returns.",
         "Maximum drawdown is each trade's worst peak-to-trough move on daily adjusted closes, "
@@ -164,5 +165,22 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         "both signals are listed and the backtest counts one trade.",
         "",
     ]
+    if no_cap_floor:
+        identified = [row for row in coverage if row["eligibility"] == "eligible"]
+        known_caps = [float(row["market_cap"]) for row in identified if row.get("market_cap")]
+        below = sum(value < 10_000_000_000 for value in known_caps)
+        lines += [
+            "## Nasdaq-100 market-cap coverage", "",
+            "Historical membership and the annual ten-issuer exclusion determine eligibility. "
+            "The study uses no additional market-cap floor.",
+            f"Estimated caps are available for {len(known_caps):,}/{len(identified):,} eligible "
+            f"issuer-months. Of the known estimates, {below:,} are below $10 billion.", "",
+            "Monthly membership matched the pinned historical reconstructions from "
+            "shardul0701/NQ100-Survivorship-bias-data-2004-2026 and unliftedq/index-constitution. "
+            "Additional issuer identifiers come from the SEC ticker directory.", "",
+        ]
+    else:
+        lines += ["Membership and sector/issuer metadata come from fja05680/sp500 and DataHub, "
+                  "derived from Wikipedia.", ""]
     (output / "report.md").write_text("\n".join(lines), encoding="utf-8")
     print(f"{stage}: {len(coverage)} issuer-months, {signals} known signals, {scored} priced")
