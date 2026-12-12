@@ -63,18 +63,22 @@ def group_rows(coverage, trades):
 
     total_dd = drawdown_sum(trades)
     yield ("all", "all", *summarize(coverage, trades), 1.0 if total_dd else None)
-    for field in ("ticker", "sector", "quarter"):
+    for field in ("ticker", "sector", "quarter", "month"):
         cap_groups, trade_groups = defaultdict(list), defaultdict(list)
         for row in coverage:
-            key = quarter(row["month"]) if field == "quarter" else row[field]
+            key = time_key(field, row["month"]) if field in {"month", "quarter"} else row[field]
             cap_groups[key or "Unknown"].append(row)
         for row in trades:
-            key = quarter(row["signal_date"]) if field == "quarter" else row[field]
+            key = time_key(field, row["signal_date"]) if field in {"month", "quarter"} else row[field]
             trade_groups[key or "Unknown"].append(row)
         for key in sorted(cap_groups.keys() | trade_groups.keys()):
             selected = trade_groups[key]
             yield (field, key, *summarize(cap_groups[key], selected),
                    drawdown_sum(selected) / total_dd if total_dd else None)
+
+
+def time_key(field, day):
+    return quarter(day) if field == "quarter" else day[:7]
 
 
 def combine(inputs: Path, output: Path, expected, config, pilot):
@@ -105,9 +109,13 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         ("counts.csv", ("ticker", "cik", "term", "month", "count"), counts),
     ):
         write_csv(output / filename, columns, ([row.get(field) for field in columns] for row in records))
-    write_csv(output / "summary.csv", SUMMARY_FIELDS, group_rows(coverage, trades))
-    (_, eligible, scanned, signals, scored, wins, average, med, excess_mean, _,
-     dd_count, _, dd_median, dd_worst, _) = summarize(coverage, trades)
+    groups = list(group_rows(coverage, trades))
+    write_csv(output / "summary.csv", SUMMARY_FIELDS, groups)
+    records = [dict(zip(SUMMARY_FIELDS, row, strict=True)) for row in groups]
+    totals = records[0]
+    eligible, scanned, signals, scored, wins = (
+        totals[field] for field in ("eligible_months", "scanned_eligible_months", "signals", "scored_trades", "wins")
+    )
     stage = "Pilot" if pilot else "Full historical-universe run"
     caps = Counter(row["eligibility"] for row in coverage)
     trade_status = Counter(row["status"] for row in trades)
@@ -119,10 +127,21 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         f"- Historical issuer-months: {len(coverage):,}. Missing shard results: {len(missing):,}.",
         f"- Known eligible issuer-months: {eligible:,}. SEC coverage: {scanned:,}/{eligible:,}.",
         f"- Known eligible signals: {signals:,}. Scored trades: {scored:,}. Wins: {wins:,}.",
-        f"- Mean stock return: {format_percent(average)}. Median: {format_percent(med)}. "
-        f"Mean vs. RSP: {format_percent(excess_mean)}.",
-        f"- Daily-close drawdowns available: {dd_count:,}/{scored:,}. "
-        f"Median max drawdown: {format_percent(dd_median)}. Worst: {format_percent(dd_worst)}.", "",
+        f"- Mean stock return: {format_percent(totals['mean_return'])}. "
+        f"Median: {format_percent(totals['median_return'])}. "
+        f"Mean vs. RSP: {format_percent(totals['mean_excess_return'])}.",
+        f"- Daily-close drawdowns available: {totals['drawdowns_observed']:,}/{scored:,}. "
+        f"Median max drawdown: {format_percent(totals['median_max_drawdown'])}. "
+        f"Worst: {format_percent(totals['worst_max_drawdown'])}.", "",
+        "## Quarterly results", "",
+        "| Quarter | Known eligible signals | Scored trades | Wins | Mean return | Median return |",
+        "|---|---:|---:|---:|---:|---:|",
+        *(
+            f"| {row['value']} | {row['signals']} | {row['scored_trades']} | {row['wins']} | "
+            f"{format_percent(row['mean_return'])} | {format_percent(row['median_return'])} |"
+            for row in records if row["group"] == "quarter"
+        ),
+        "",
         "## Coverage", "",
         "| Eligibility | Issuer-months |", "|---|---:|",
         *(f"| {status} | {amount:,} |" for status, amount in sorted(caps.items())),
