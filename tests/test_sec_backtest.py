@@ -1,0 +1,122 @@
+import csv
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from backtest.report import write_csv
+from backtest.sec import evaluate
+from collectors.sec import Edgar, SEARCH, SUBMISSIONS
+from signals.trends import detect, months
+from utils.config import load_section
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SecBacktestTest(unittest.TestCase):
+    def setUp(self):
+        self.settings = load_section(ROOT / "config/settings.yaml", "sec")
+        self.settings.update(
+            evaluation_start=date(2025, 1, 1),
+            evaluation_end=date(2025, 2, 28),
+            as_of=date(2025, 3, 31),
+            post_earnings_sessions=2,
+        )
+        self.counts = {
+            month: 10 if date(2024, 11, 1) <= month else 3
+            for month in months(self.settings["history_start"], date(2025, 1, 31))
+        }
+
+    def test_uses_only_completed_months_and_emits_once_per_streak(self):
+        signals = list(detect(self.counts, self.settings))
+        self.assertEqual([signal.available for signal in signals], [date(2025, 1, 1)])
+        self.assertEqual((signals[0].current, signals[0].prior), (23, 9))
+
+    def test_evaluates_with_matching_benchmark_dates_and_no_same_day_entry(self):
+        earnings = date(2025, 1, 6)
+        dates = [
+            date(2025, 1, 1), date(2025, 1, 2), earnings,
+            date(2025, 1, 7), date(2025, 1, 8),
+        ]
+        prices = dict(zip(dates, [50, 100, 110, 119, 120]))
+        benchmark = dict(zip(dates, [90, 100, 101, 102, 105]))
+        signal, baseline = evaluate("MDB", self.counts, {earnings}, prices, benchmark, self.settings)
+        self.assertEqual((signal.entry, signal.exit), (dates[1], dates[4]))
+        self.assertAlmostEqual(signal.excess_return, 0.15)
+        self.assertIsNone(baseline.signal)
+        self.assertEqual(baseline.status, "no_item_2_02_in_window")
+
+    def test_cli_replays_all_inputs_and_writes_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config"
+            config.mkdir()
+            (config / "settings.yaml").write_text(
+                "sec:\n" + "".join(f"  {key}: {value}\n" for key, value in self.settings.items()),
+                encoding="utf-8",
+            )
+            (config / "backtest_cases.yaml").write_text(
+                "sec: [{ticker: MDB, cik: '0001441816', term: MongoDB}]\n",
+                encoding="utf-8",
+            )
+            write_csv(root / "counts.csv", ("ticker", "month", "count"),
+                      (("MDB", month, count) for month, count in self.counts.items()))
+            write_csv(root / "earnings.csv", ("ticker", "date"), [("MDB", "2025-01-06")])
+            write_csv(
+                root / "prices.csv", ("ticker", "date", "adjusted_close"),
+                [(ticker, day, price) for ticker, close in (("MDB", 120), ("SPY", 105))
+                 for day, price in (("2025-01-02", 100), ("2025-01-07", 101), ("2025-01-08", close))],
+            )
+            output = root / "output"
+            result = subprocess.run(
+                [sys.executable, "-m", "backtest.run_backtest", "sec", "--config", str(config),
+                 "--counts", str(root / "counts.csv"), "--earnings", str(root / "earnings.csv"),
+                 "--prices", str(root / "prices.csv"), "--output", str(output)],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with (output / "events.csv").open(encoding="utf-8") as source:
+                event, baseline = csv.DictReader(source)
+            self.assertEqual((event["group"], event["status"]), ("signal", "scored"))
+            self.assertAlmostEqual(float(event["excess_return"]), 0.15)
+            self.assertEqual(baseline["group"], "baseline")
+            report = (output / "report.md").read_text(encoding="utf-8")
+            self.assertIn("| holdout | SEC signals | 1 | 1 | 1 | +15.00% |", report)
+
+
+class EdgarTest(unittest.TestCase):
+    def test_query_and_earnings_archive(self):
+        class Client:
+            @staticmethod
+            def get(url, **kwargs):
+                if url.startswith(SEARCH):
+                    query = parse_qs(urlsplit(url).query)
+                    if query != {
+                        "q": ['"MongoDB"'], "dateRange": ["custom"], "startdt": ["2025-02-01"],
+                        "enddt": ["2025-02-28"], "forms": ["10-K,8-K"],
+                    }:
+                        raise AssertionError(query)
+                    return {"hits": {"total": {"value": 17, "relation": "eq"}}}
+                if url == f"{SUBMISSIONS}CIK0001441816.json":
+                    return {"filings": {
+                        "recent": {"form": ["8-K", "10-Q"], "items": ["2.02,9.01", ""],
+                                   "filingDate": ["2025-03-05", "2025-03-06"]},
+                        "files": [{"filingFrom": "2024-01-01", "filingTo": "2025-02-28", "name": "archive.json"}],
+                    }}
+                if url == f"{SUBMISSIONS}archive.json":
+                    return {"form": ["8-K", "8-K"], "items": ["2.02 9.01", "2.01"],
+                            "filingDate": ["2025-02-03", "2025-02-08"]}
+                raise AssertionError(url)
+
+        edgar = Edgar(Client())
+        start, end = date(2025, 2, 1), date(2025, 2, 28)
+        self.assertEqual(edgar.mention_count("MongoDB", start, end, ["10-K", "8-K"]), 17)
+        self.assertEqual(edgar.earnings_dates("1441816", start, date(2025, 3, 31)),
+                         {date(2025, 2, 3), date(2025, 3, 5)})
+
+
+if __name__ == "__main__":
+    unittest.main()

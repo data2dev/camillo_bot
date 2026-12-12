@@ -1,0 +1,23 @@
+# Roadmap
+
+## 1. SEC backtest
+
+- [x] Document the project and create the Python, configuration, and GitHub Actions structure.
+- [x] Implement monthly EDGAR collection, year-over-year persistence, earnings filing dates, and adjusted-return comparisons.
+- [x] Validate the report with a replay that exercises a signal, the entry and exit dates, the benchmark, and a baseline month.
+- [ ] Run the manual workflow with live data. Review missing coverage, concentration across tickers, lead time, and whether holdout signal returns beat both SPY and the same stocks’ other months.
+- [ ] Investigate ambiguous company mentions and verify release dates for any candidate signals before interpreting lead time. Treat a sparse holdout as inconclusive.
+
+## 2. YouTube backtest
+
+- [ ] Select and record dated video IDs for Medicube, Labubu, Dubai chocolate, and Barbie, plus comparable controls. Fix the selection rules and observation deadlines before evaluating the cases.
+- [ ] Collect comment text and original timestamps with the YouTube Data API. Track videos with missing or disabled comments and the limitations of surviving comments.
+- [ ] Measure weekly purchase intent, scarcity, event plans, and bearish phrases against each case's baseline. Test case-insensitive matching, normalization, and brand/phrase co-occurrence.
+- [ ] Check timing and compare alert and reject cases. Report early detections, false alerts, misses, and missing data.
+
+## 3. Build the rest if both backtests support the approach
+
+- [ ] Add the corroborating data sources case by case, starting with Wikipedia pageviews and developer adoption metrics.
+- [ ] Add point-in-time company mapping and materiality, earnings windows, organic activity and competing-explanation checks, and a manual consensus assessment.
+- [ ] Run candidate scoring before enabling the daily GitHub Actions schedule. Send rare GitHub Issue alerts with source evidence and a human verification checklist, plus a weekly watchlist summary.
+- [ ] Explore automated consensus, bearish and exit signals, and cross-language sources once the core checks are working.

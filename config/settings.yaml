@@ -1,0 +1,15 @@
+sec:
+  history_start: 2021-01-01
+  evaluation_start: 2023-01-01
+  holdout_start: 2025-01-01
+  evaluation_end: 2025-12-31
+  as_of: 2026-06-30
+  forms: [10-K, 10-Q, 8-K, 20-F, 6-K]
+  rolling_months: 3
+  persistence_months: 2
+  min_prior_count: 5
+  min_current_count: 10
+  min_yoy_ratio: 1.5
+  max_days_to_earnings: 183
+  post_earnings_sessions: 5
+  benchmark: SPY
