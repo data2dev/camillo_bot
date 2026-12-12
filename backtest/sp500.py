@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 import yaml
 
 from backtest.report import write_csv
-from backtest.sp500_report import combine
+from backtest.sp500_report import combine, read_csv
 from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, scan_member
 from backtest.sp500_universe import prepare
 from collectors.prices import adjusted_closes
@@ -21,11 +21,6 @@ from utils.http import JsonClient
 
 LOG = logging.getLogger(__name__)
 PILOT = {"ADI", "APH", "CDW", "FIS", "GEN", "STX"}
-
-
-def read_csv(path):
-    with path.open(encoding="utf-8", newline="") as source:
-        return list(csv.DictReader(source))
 
 
 def write_records(path, fields, rows):

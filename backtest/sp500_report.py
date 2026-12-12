@@ -41,6 +41,22 @@ def quarter(day):
     return f"{day[:4]}-Q{(int(day[5:7]) - 1) // 3 + 1}"
 
 
+def deduplicate_trades(trades):
+    seen = set()
+    for row in sorted(trades, key=lambda item: (item["signal_date"], item["ticker"])):
+        if row["status"] == "scored":
+            key = (row["cik"], row["filing_date"], row["entry_date"])
+            if key in seen:
+                fields = (
+                    "stock_return", "benchmark_return", "excess_return", "win", "max_drawdown",
+                    "drawdown_peak_date", "drawdown_trough_date", "drawdown_status",
+                )
+                row.update(dict.fromkeys(fields, ""))
+                row["status"] = "duplicate_earnings_trade"
+            seen.add(key)
+        yield row
+
+
 def group_rows(coverage, trades):
     def drawdown_sum(rows):
         return sum(abs(float(row["max_drawdown"])) for row in rows if row["max_drawdown"])
@@ -82,6 +98,7 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
             **{field: row[field] for field in COVERAGE_FIELDS if field in row},
             "eligibility": "unknown", "signal_status": "unscanned", "detail": "Shard output not available",
         })
+    trades = list(deduplicate_trades(trades))
     for filename, columns, records in (
         ("coverage.csv", COVERAGE_FIELDS, sorted(coverage, key=lambda row: (row["month"], row["ticker"]))),
         ("trades.csv", TRADE_FIELDS, sorted(trades, key=lambda row: (row["signal_date"], row["ticker"]))),
@@ -124,6 +141,8 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         "Maximum drawdown is each trade's worst peak-to-trough move on daily adjusted closes, "
         "including entry and exit. Drawdown shares in summary.csv use the sum of observed "
         "trade drawdown magnitudes, so they describe concentration rather than portfolio drawdown.",
+        "If two signals would enter the same issuer on the same date for the same filing, "
+        "both signals are listed and the backtest counts one trade.",
         "",
     ]
     (output / "report.md").write_text("\n".join(lines), encoding="utf-8")

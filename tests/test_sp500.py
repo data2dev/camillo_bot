@@ -1,6 +1,7 @@
 import unittest
 from datetime import date
 
+from backtest.sp500_report import deduplicate_trades
 from backtest.sp500_scan import bucket_complete_page, late_trade, trade_drawdown
 from signals.trends import Signal
 
@@ -31,6 +32,16 @@ class Sp500Test(unittest.TestCase):
     def test_drawdown_with_a_missing_daily_close_is_unscored(self):
         first, missing = date(2025, 1, 2), date(2025, 1, 3)
         self.assertEqual(trade_drawdown({first: 100}, [first, missing]), (None, None, None))
+
+    def test_multiple_signals_keep_one_scored_trade_for_the_same_entry(self):
+        base = {"ticker": "A", "cik": "1", "filing_date": "2025-04-10", "entry_date": "2025-04-09",
+                "status": "scored", "stock_return": "0.05", "max_drawdown": "-0.07"}
+        later = {**base, "signal_date": "2025-04-01"}
+        earlier = {**base, "signal_date": "2025-03-01"}
+        first, duplicate = deduplicate_trades([later, earlier])
+        self.assertEqual(first["status"], "scored")
+        self.assertEqual(duplicate["status"], "duplicate_earnings_trade")
+        self.assertEqual(duplicate["max_drawdown"], "")
 
 
 if __name__ == "__main__":
