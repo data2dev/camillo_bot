@@ -1,8 +1,11 @@
+import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 
-from backtest.sp500_report import deduplicate_trades
-from backtest.sp500_scan import bucket_complete_page, late_trade, trade_drawdown
+from backtest.report import write_csv
+from backtest.sp500_report import combine, deduplicate_trades
+from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, trade_drawdown
 from signals.trends import Signal
 
 
@@ -42,6 +45,21 @@ class Sp500Test(unittest.TestCase):
         self.assertEqual(first["status"], "scored")
         self.assertEqual(duplicate["status"], "duplicate_earnings_trade")
         self.assertEqual(duplicate["max_drawdown"], "")
+
+    def test_combiner_reads_a_single_shard_extracted_into_the_download_root(self):
+        member = {"ticker": "A", "cik": "1", "month": "2025-01-01", "eligibility": "eligible",
+                  "signal_status": "no_signal", "sector": "Tech"}
+        with tempfile.TemporaryDirectory() as directory:
+            inputs = Path(directory)
+            output = inputs / "final"
+            write_csv(inputs / "coverage.csv", COVERAGE_FIELDS, [[member.get(key) for key in COVERAGE_FIELDS]])
+            write_csv(inputs / "trades.csv", TRADE_FIELDS, [])
+            write_csv(inputs / "counts.csv", ("ticker", "cik", "term", "month", "count"), [])
+            combine(inputs, output, [member], {"evaluation_start": "2025-01-01",
+                                              "evaluation_end": "2025-01-31"}, True)
+            report = (output / "report.md").read_text()
+        self.assertIn("Missing shard results: 0", report)
+        self.assertIn("Known eligible issuer-months: 1. SEC coverage: 1/1.", report)
 
 
 if __name__ == "__main__":

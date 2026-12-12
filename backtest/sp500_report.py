@@ -80,7 +80,7 @@ def group_rows(coverage, trades):
 def combine(inputs: Path, output: Path, expected, config, pilot):
     output.mkdir(parents=True, exist_ok=True)
     coverage, trades, counts = [], [], []
-    for directory in sorted(inputs.iterdir()):
+    for directory in (inputs, *sorted(inputs.iterdir())):
         if not directory.is_dir() or not (directory / "coverage.csv").exists():
             continue
         coverage.extend(read_csv(directory / "coverage.csv"))

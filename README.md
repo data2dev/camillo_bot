@@ -61,6 +61,8 @@ The SEC cache and generated reports are local files. Keep live credentials in Gi
 
 Select `sp500` in **Actions → SEC backtest → Run workflow**. The `sp500_pilot` option checks the workflow on six known names. Leave it off for the historical index universe. The initial full run can take hours. Workers share the SEC work across two jobs at a time with at most approximately six request starts per second in aggregate. The workflow caches requests by shard, backs off on transient errors, and ends a shard's SEC collection if a rate limit persists or access is denied.
 
+For S&P 500 runs, set `replay_inputs` and enter an earlier run ID to rebuild the combined report from its shard artifacts. Use the same `sp500_pilot` setting as the source run. Rebuilding skips live data collection.
+
 The configured run covers January 2024–June 2026 signal dates, with no threshold tuning across that window. It uses $10B+ estimated capitalization and the dated top-ten issuer exclusion at the prior year-end, monthly historical membership, 1.50× growth for two months, and **only** entry at the close before the 8-K report date. Exit is the fifth trading close after the filing, with RSP as the benchmark. The report date is a release-date proxy. Comparing with an earnings calendar archived before each entry would test the ability to schedule a live trade.
 
 Download the `sp500-backtest` artifact:
