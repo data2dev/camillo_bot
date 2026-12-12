@@ -60,6 +60,10 @@ sec_mid:
 sec_large:
   <<: *size_cohort
   benchmark: RSP
+  min_yoy_ratio: 1.5
+  compare_pre_earnings_entry: true
+  sensitivity:
+    1.25× for two months: {min_yoy_ratio: 1.25}
   market_cap:
     snapshot: 2024-12-31
     minimum: 10000000000

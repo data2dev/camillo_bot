@@ -9,6 +9,7 @@ from math import isfinite
 from pathlib import Path
 
 from backtest.market_cap import estimate_market_cap, load_cap_estimates
+from backtest.entry_timing import write_entry_comparison
 from backtest.report import write_csv, write_market_cap_report, write_report
 from backtest.sec import evaluate, evaluation_periods
 from collectors.prices import adjusted_closes
@@ -20,11 +21,13 @@ from utils.http import JsonClient
 LOG = logging.getLogger(__name__)
 
 
-def read_observations(path, date_field, value_field=None, convert=None):
+def read_observations(path, date_field, value_field=None, convert=None, *, optional_value=False):
     observations = defaultdict(dict)
     with path.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
         expected = {"ticker", date_field}
+        if optional_value and value_field not in (reader.fieldnames or []):
+            value_field = None
         if value_field:
             expected.add(value_field)
         if not expected.issubset(reader.fieldnames or []):
@@ -108,7 +111,13 @@ def run_sec(args):
         read_observations(args.resume_counts, "month", "count", count_value)
         if args.resume_counts else {}
     )
-    earnings_input = read_observations(args.earnings, "date") if args.earnings else None
+    earnings_input = (
+        read_observations(
+            args.earnings, "date", "report_date",
+            lambda value: date.fromisoformat(value) if value else None, optional_value=True,
+        )
+        if args.earnings else None
+    )
     price_input = read_observations(args.prices, "date", "adjusted_close", price_value) if args.prices else None
     cap_settings = settings.get("market_cap")
     cap_input = load_cap_estimates(args.market_caps, cap_settings["snapshot"]) if args.market_caps else None
@@ -183,8 +192,8 @@ def run_sec(args):
                 counts = {month: count_input[ticker][month] for month in count_months}
             all_counts[ticker] = counts
             earnings = (
-                edgar.earnings_dates(case["cik"], ticker, start, cutoff) if earnings_input is None
-                else {day for day in earnings_input[ticker] if start <= day <= cutoff}
+                edgar.earnings_reports(case["cik"], ticker, start, cutoff) if earnings_input is None
+                else {day: value for day, value in earnings_input[ticker].items() if start <= day <= cutoff}
             )
             all_earnings[ticker] = earnings
             if not earnings:
@@ -224,13 +233,15 @@ def run_sec(args):
     )
     if cap_settings:
         write_market_cap_report(args.output, cap_settings, cap_estimates)
+    if settings.get("compare_pre_earnings_entry"):
+        write_entry_comparison(args.output, outcomes, all_earnings, all_prices, benchmark_ticker)
     write_csv(
         args.output / "counts.csv", ("ticker", "month", "count"),
         ((ticker, month, count) for ticker, rows in all_counts.items() for month, count in sorted(rows.items())),
     )
     write_csv(
-        args.output / "earnings.csv", ("ticker", "date"),
-        ((ticker, day) for ticker, days in all_earnings.items() for day in sorted(days)),
+        args.output / "earnings.csv", ("ticker", "date", "report_date"),
+        ((ticker, day, reports[day]) for ticker, reports in all_earnings.items() for day in sorted(reports)),
     )
     write_csv(
         args.output / "prices.csv", ("ticker", "date", "adjusted_close"),

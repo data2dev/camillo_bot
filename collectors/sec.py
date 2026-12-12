@@ -73,6 +73,9 @@ class Edgar:
         return shares, measured, filed
 
     def earnings_dates(self, cik: str, ticker: str, start: date, end: date) -> set[date]:
+        return set(self.earnings_reports(cik, ticker, start, end))
+
+    def earnings_reports(self, cik: str, ticker: str, start: date, end: date) -> dict[date, date | None]:
         submission = self.client.get(f"{SUBMISSIONS}CIK{int(cik):010d}.json", max_age=86400)
         if ticker not in submission["tickers"]:
             raise ValueError(f"EDGAR submissions for CIK {cik} do not list ticker {ticker}")
@@ -84,12 +87,22 @@ class Edgar:
             if date.fromisoformat(archive["filingFrom"]) > end:
                 continue
             tables.append(self.client.get(f"{SUBMISSIONS}{archive['name']}"))
-        dates = set()
+        reports = {}
         for table in tables:
-            rows = zip(table["form"], table["items"], table["filingDate"], strict=True)
-            for form, items, filed in rows:
+            filing_dates = table["filingDate"]
+            rows = zip(
+                table["form"], table["items"], filing_dates,
+                table.get("reportDate", [None] * len(filing_dates)), strict=True,
+            )
+            for form, items, filed, reported in rows:
                 if form == "8-K" and "2.02" in re.split(r"[,;\s]+", items):
-                    released = date.fromisoformat(filed)
-                    if start <= released <= end:
-                        dates.add(released)
-        return dates
+                    filing_date = date.fromisoformat(filed)
+                    if start <= filing_date <= end:
+                        report_date = date.fromisoformat(reported) if reported else None
+                        dates = reports.setdefault(filing_date, set())
+                        if report_date and report_date <= filing_date:
+                            dates.add(report_date)
+        return {
+            filing: next(iter(dates)) if len(dates) == 1 else None
+            for filing, dates in reports.items()
+        }

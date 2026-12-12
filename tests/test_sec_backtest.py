@@ -61,6 +61,30 @@ class SecBacktestTest(unittest.TestCase):
         self.assertIsNone(baseline.signal)
         self.assertEqual(baseline.status, "no_item_2_02_in_window")
 
+    def test_late_entry_uses_session_strictly_before_report_date_and_unchanged_exit(self):
+        signal = next(detect(self.counts, self.settings))
+        original_entry, late_entry, report, filing, exit_day = (
+            date(2025, 1, day) for day in (2, 3, 6, 7, 10)
+        )
+        row = Outcome("MDB", "holdout", signal.available, signal, "scored",
+                      filing, original_entry, exit_day, 0.08, 0.03)
+        prices = {"MDB": {original_entry: 100, late_entry: 90, report: 120, exit_day: 108}}
+        benchmark = {original_entry: 100, late_entry: 100, report: 108, exit_day: 105}
+        comparison, = compare_entries([row], {"MDB": {filing: report}}, prices, benchmark)
+        self.assertEqual((comparison.status, comparison.late_entry), ("scored", late_entry))
+        self.assertAlmostEqual(comparison.stock_return, 0.20)
+        self.assertAlmostEqual(comparison.excess_return, 0.15)
+
+    def test_late_entry_does_not_trade_before_signal_availability(self):
+        signal = next(detect(self.counts, self.settings))
+        previous, original_entry, filing, exit_day = (date(2025, 1, day) for day in (1, 2, 3, 10))
+        row = Outcome("MDB", "holdout", signal.available, signal, "scored",
+                      filing, original_entry, exit_day, 0.08, 0.03)
+        comparison, = compare_entries(
+            [row], {"MDB": {filing: original_entry}}, {}, {previous: 100, original_entry: 101},
+        )
+        self.assertEqual(comparison.status, "signal_unavailable_at_entry")
+
     def test_replication_separates_returns_at_the_holdout_boundary(self):
         self.settings.update(
             evaluation_start=date(2024, 12, 1),
@@ -244,7 +268,8 @@ class EdgarTest(unittest.TestCase):
                 if url == f"{SUBMISSIONS}CIK0001441816.json":
                     return {"tickers": ["MDB"], "filings": {
                         "recent": {"form": ["8-K", "10-Q"], "items": ["2.02,9.01", ""],
-                                   "filingDate": ["2025-03-05", "2025-03-06"]},
+                                   "filingDate": ["2025-03-05", "2025-03-06"],
+                                   "reportDate": ["2025-03-04", "2025-03-06"]},
                         "files": [{"filingFrom": "2024-01-01", "filingTo": "2025-02-28", "name": "archive.json"}],
                     }}
                 if url == f"{SUBMISSIONS}archive.json":
@@ -255,11 +280,12 @@ class EdgarTest(unittest.TestCase):
         edgar = Edgar(Client())
         start, end = date(2025, 2, 1), date(2025, 2, 28)
         self.assertEqual(edgar.mention_count("MongoDB", start, end, ["10-K", "8-K"]), 17)
-        self.assertEqual(edgar.earnings_dates("1441816", "MDB", start, date(2025, 3, 31)),
-                         {date(2025, 2, 3), date(2025, 3, 5)})
+        self.assertEqual(edgar.earnings_reports("1441816", "MDB", start, date(2025, 3, 31)),
+                         {date(2025, 2, 3): None, date(2025, 3, 5): date(2025, 3, 4)})
         with self.assertRaisesRegex(ValueError, "do not list ticker"):
             edgar.earnings_dates("1441816", "ESTC", start, date(2025, 3, 31))
 
 
 if __name__ == "__main__":
     unittest.main()
+from backtest.entry_timing import compare_entries
