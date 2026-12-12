@@ -2,6 +2,14 @@ name: SEC backtest
 
 on:
   workflow_dispatch:
+    inputs:
+      cohort:
+        description: Companies to evaluate
+        type: choice
+        default: original
+        options:
+          - original
+          - expanded
 
 permissions:
   contents: read
@@ -25,12 +33,18 @@ jobs:
       - name: Run SEC backtest
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
-        run: python -m backtest.run_backtest sec
+          BACKTEST_COHORT: ${{ inputs.cohort }}
+        run: python -m backtest.run_backtest sec --cohort "$BACKTEST_COHORT"
       - name: Add report to run summary
         if: always()
         run: |
           if [ -f data/backtest/sec/report.md ]; then
             cat data/backtest/sec/report.md >> "$GITHUB_STEP_SUMMARY"
+            report=$(cat data/backtest/sec/report.md)
+            report=${report//%/%25}
+            report=${report//$'\r'/%0D}
+            report=${report//$'\n'/%0A}
+            printf '::notice title=SEC backtest report::%s\n' "$report"
           fi
       - name: Upload report and inputs
         if: always()

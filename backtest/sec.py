@@ -19,13 +19,25 @@ class Outcome:
     excess_return: float | None = None
 
 
+def evaluation_periods(settings):
+    periods = {"calibration": settings["evaluation_start"]}
+    if "replication_start" in settings:
+        periods["replication"] = settings["replication_start"]
+    periods["holdout"] = settings["holdout_start"]
+    return periods
+
+
 def evaluate(ticker, counts, earnings_dates, prices, benchmark, settings):
     signals = {signal.available: signal for signal in detect(counts, settings)}
     earnings_dates = sorted(earnings_dates)
     sessions = sorted(benchmark)
+    periods = evaluation_periods(settings)
+    period_names = list(periods)
+    period_starts = list(periods.values())
     for anchor in months(settings["evaluation_start"], settings["evaluation_end"]):
         signal = signals.get(anchor)
-        period = "holdout" if anchor >= settings["holdout_start"] else "calibration"
+        next_period = bisect_right(period_starts, anchor)
+        period = period_names[next_period - 1]
         identity = (ticker, period, anchor, signal)
         earnings_index = bisect_right(earnings_dates, anchor)
         if earnings_index == len(earnings_dates):
@@ -43,8 +55,12 @@ def evaluate(ticker, counts, earnings_dates, prices, benchmark, settings):
             yield Outcome(*identity, "missing_prices", earnings, entry, exit_day)
         elif entry >= earnings:
             yield Outcome(*identity, "no_pre_earnings_session", earnings, entry, exit_day)
-        elif period == "calibration" and exit_day >= settings["holdout_start"]:
-            yield Outcome(*identity, "crosses_holdout_boundary", earnings, entry, exit_day)
+        elif next_period < len(period_starts) and exit_day >= period_starts[next_period]:
+            status = (
+                "crosses_holdout_boundary" if period_names[next_period] == "holdout"
+                else "crosses_replication_boundary"
+            )
+            yield Outcome(*identity, status, earnings, entry, exit_day)
         elif entry not in prices or exit_day not in prices:
             yield Outcome(*identity, "missing_prices", earnings, entry, exit_day)
         else:

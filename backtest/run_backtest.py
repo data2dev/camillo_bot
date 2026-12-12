@@ -9,7 +9,7 @@ from math import isfinite
 from pathlib import Path
 
 from backtest.report import write_csv, write_report
-from backtest.sec import evaluate
+from backtest.sec import evaluate, evaluation_periods
 from collectors.prices import adjusted_closes
 from collectors.sec import Edgar
 from signals.trends import month_end, months, shift_month
@@ -58,8 +58,10 @@ def validate_settings(settings):
     )
     if not history < start <= holdout <= end <= cutoff <= date.today():
         raise ValueError("SEC dates must be chronological and the cutoff cannot be in the future")
-    if any(day.day != 1 for day in (history, start, holdout)):
-        raise ValueError("History, evaluation, and holdout starts must be first-of-month dates")
+    if "replication_start" in settings and not start < settings["replication_start"] < holdout:
+        raise ValueError("Replication must start after calibration and before holdout")
+    if any(day.day != 1 for day in (history, *evaluation_periods(settings).values())):
+        raise ValueError("History and evaluation periods must start on the first of a month")
     positive_ints = (
         "rolling_months", "persistence_months", "min_prior_count", "min_current_count",
         "max_days_to_earnings", "post_earnings_sessions",
@@ -75,7 +77,11 @@ def validate_settings(settings):
 
 def run_sec(args):
     settings = load_section(args.config / "settings.yaml", "sec")
-    cases = load_section(args.config / "backtest_cases.yaml", "sec")
+    case_section = "sec"
+    if args.cohort == "expanded":
+        case_section = "sec_expanded"
+        settings.update(load_section(args.config / "settings.yaml", case_section))
+    cases = load_section(args.config / "backtest_cases.yaml", case_section)
     validate_settings(settings)
     start, cutoff = settings["evaluation_start"], settings["as_of"]
     count_months = list(months(
@@ -124,7 +130,7 @@ def run_sec(args):
                 counts = {month: count_input[ticker][month] for month in count_months}
             all_counts[ticker] = counts
             earnings = (
-                edgar.earnings_dates(case["cik"], start, cutoff) if earnings_input is None
+                edgar.earnings_dates(case["cik"], ticker, start, cutoff) if earnings_input is None
                 else {day for day in earnings_input[ticker] if start <= day <= cutoff}
             )
             all_earnings[ticker] = earnings
@@ -171,6 +177,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
     subcommands = parser.add_subparsers(dest="backtest", required=True)
     sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
+    sec.add_argument("--cohort", choices=("original", "expanded"), default="original")
     for name, default, help_text in (
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),

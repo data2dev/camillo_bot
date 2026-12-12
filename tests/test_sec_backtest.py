@@ -7,8 +7,8 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from backtest.report import write_csv
-from backtest.sec import evaluate
+from backtest.report import signal_quality, write_csv
+from backtest.sec import Outcome, evaluate
 from collectors.sec import Edgar, SEARCH, SUBMISSIONS
 from signals.trends import detect, months
 from utils.config import load_section
@@ -48,6 +48,32 @@ class SecBacktestTest(unittest.TestCase):
         self.assertAlmostEqual(signal.excess_return, 0.15)
         self.assertIsNone(baseline.signal)
         self.assertEqual(baseline.status, "no_item_2_02_in_window")
+
+    def test_replication_separates_returns_at_the_holdout_boundary(self):
+        self.settings.update(
+            evaluation_start=date(2024, 12, 1),
+            replication_start=date(2025, 1, 1),
+            holdout_start=date(2025, 2, 1),
+        )
+        earnings = date(2025, 1, 31)
+        sessions = {date(2024, 12, 2): 100, date(2025, 1, 2): 100,
+                    date(2025, 2, 3): 110, date(2025, 2, 4): 110}
+        rows = list(evaluate("MDB", self.counts, {earnings}, sessions, sessions, self.settings))
+        self.assertEqual([row.period for row in rows], ["calibration", "replication", "holdout"])
+        self.assertEqual(rows[0].status, "crosses_replication_boundary")
+        self.assertEqual(rows[1].status, "crosses_holdout_boundary")
+
+    def test_signal_quality_matches_baselines_by_ticker(self):
+        signal = next(detect(self.counts, self.settings))
+        period = ("holdout", date(2025, 1, 1))
+        rows = [
+            Outcome("MDB", *period, signal, "scored", stock_return=-0.01, excess_return=0.10),
+            Outcome("MDB", *period, None, "scored", stock_return=0.01, excess_return=0.02),
+            Outcome("OTHER", *period, None, "scored", stock_return=0.10, excess_return=0.25),
+            Outcome("UNMATCHED", *period, signal, "scored", stock_return=0.05, excess_return=-0.01),
+            Outcome("MISSING", *period, signal, "missing_prices"),
+        ]
+        self.assertEqual(signal_quality(rows), (2, "1/2", "1/2", 1, "+8.00%"))
 
     def test_cli_replays_all_inputs_and_writes_report(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -101,7 +127,7 @@ class EdgarTest(unittest.TestCase):
                         raise AssertionError(query)
                     return {"hits": {"total": {"value": 17, "relation": "eq"}}}
                 if url == f"{SUBMISSIONS}CIK0001441816.json":
-                    return {"filings": {
+                    return {"tickers": ["MDB"], "filings": {
                         "recent": {"form": ["8-K", "10-Q"], "items": ["2.02,9.01", ""],
                                    "filingDate": ["2025-03-05", "2025-03-06"]},
                         "files": [{"filingFrom": "2024-01-01", "filingTo": "2025-02-28", "name": "archive.json"}],
@@ -114,8 +140,10 @@ class EdgarTest(unittest.TestCase):
         edgar = Edgar(Client())
         start, end = date(2025, 2, 1), date(2025, 2, 28)
         self.assertEqual(edgar.mention_count("MongoDB", start, end, ["10-K", "8-K"]), 17)
-        self.assertEqual(edgar.earnings_dates("1441816", start, date(2025, 3, 31)),
+        self.assertEqual(edgar.earnings_dates("1441816", "MDB", start, date(2025, 3, 31)),
                          {date(2025, 2, 3), date(2025, 3, 5)})
+        with self.assertRaisesRegex(ValueError, "do not list ticker"):
+            edgar.earnings_dates("1441816", "ESTC", start, date(2025, 3, 31))
 
 
 if __name__ == "__main__":
