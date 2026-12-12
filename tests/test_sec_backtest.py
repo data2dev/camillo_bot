@@ -164,6 +164,28 @@ class SecBacktestTest(unittest.TestCase):
 
 
 class EdgarTest(unittest.TestCase):
+    def test_count_retries_unusable_month_as_two_disjoint_intervals(self):
+        ranges = []
+
+        class Client:
+            @staticmethod
+            def get(url, **kwargs):
+                query = parse_qs(urlsplit(url).query)
+                dates = (query["startdt"][0], query["enddt"][0])
+                ranges.append(dates)
+                if dates == ("2026-04-01", "2026-04-30"):
+                    raise ValueError("EDGAR response has no usable hit count")
+                return {"hits": {"total": {"value": 4, "relation": "eq"}}}
+
+        self.assertEqual(Edgar(Client()).mention_count(
+            "Yext", date(2026, 4, 1), date(2026, 4, 30), ["8-K"],
+        ), 8)
+        self.assertEqual(ranges, [
+            ("2026-04-01", "2026-04-30"),
+            ("2026-04-01", "2026-04-15"),
+            ("2026-04-16", "2026-04-30"),
+        ])
+
     def test_market_cap_uses_only_share_count_already_filed_at_cutoff(self):
         class Client:
             @staticmethod

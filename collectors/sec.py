@@ -24,6 +24,19 @@ class Edgar:
         self.client = client
 
     def mention_count(self, term: str, start: date, end: date, forms: list[str]) -> int:
+        try:
+            return self._mention_count(term, start, end, forms)
+        except ValueError:
+            if start == end:
+                raise
+            # Filing dates partition the search results. Two exact counts can
+            # recover a date range that returned a malformed or capped total.
+            midpoint = start + (end - start) // 2
+            return self._mention_count(term, start, midpoint, forms) + self._mention_count(
+                term, midpoint + timedelta(days=1), end, forms,
+            )
+
+    def _mention_count(self, term: str, start: date, end: date, forms: list[str]) -> int:
         params = urlencode({
             "q": f'"{term}"',
             "dateRange": "custom",
