@@ -36,7 +36,7 @@ sec_broad:
   growth_tiers:
     thresholds: [1.25, 1.30, 1.35, 1.40, 1.45, 1.50]
     rules: [1.25× growth, 1.25× for three months]
-sec_small:
+sec_small: &size_cohort
   history_start: 2023-09-01
   evaluation_start: 2025-01-01
   holdout_start: 2025-01-01
@@ -50,3 +50,10 @@ sec_small:
     maximum: 2000000000
   sensitivity:
     1.50× for two months: {min_yoy_ratio: 1.5}
+sec_mid:
+  <<: *size_cohort
+  benchmark: IJH
+  market_cap:
+    snapshot: 2024-12-31
+    minimum: 2000000000
+    maximum: 10000000000

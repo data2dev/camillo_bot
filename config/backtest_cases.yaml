@@ -53,6 +53,25 @@ sec_small:
   - {ticker: PLAB, cik: '0000810136', term: Photronics}
   - {ticker: QNST, cik: '0001117297', term: QuinStreet}
   - {ticker: YEXT, cik: '0001614178', term: Yext}
+sec_mid:
+  - {ticker: ALRM, cik: '0001459200', term: Alarm.com}
+  - {ticker: BL, cik: '0001666134', term: BlackLine}
+  - {ticker: BOX, cik: '0001372612', term: Box Inc}
+  - {ticker: EXTR, cik: '0001078271', term: Extreme Networks}
+  - {ticker: FIVN, cik: '0001288847', term: Five9}
+  - {ticker: FORM, cik: '0001039399', term: FormFactor}
+  - {ticker: INTA, cik: '0001565687', term: Intapp}
+  - {ticker: LITE, cik: '0001633978', term: Lumentum}
+  - {ticker: MTSI, cik: '0001493594', term: MACOM Technology Solutions}
+  - {ticker: NCNO, cik: '0001902733', term: nCino}
+  - {ticker: NOVT, cik: '0001076930', term: Novanta}
+  - {ticker: PAYO, cik: '0001845815', term: Payoneer}
+  - {ticker: POWI, cik: '0000833640', term: Power Integrations}
+  - {ticker: QTWO, cik: '0001410384', term: Q2 Holdings}
+  - {ticker: RMBS, cik: '0000917273', term: Rambus}
+  - {ticker: TDC, cik: '0000816761', term: Teradata}
+  - {ticker: TTMI, cik: '0001116942', term: TTM Technologies}
+  - {ticker: VRNS, cik: '0001361113', term: Varonis}
 youtube:
   - {name: Medicube, ticker: 278470.KS, expected: alert}
   - {name: Labubu, ticker: 9992.HK, expected: alert}

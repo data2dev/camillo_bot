@@ -241,22 +241,22 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
     subcommands = parser.add_subparsers(dest="backtest", required=True)
     sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
-    sec.add_argument("--cohort", choices=("original", "expanded", "broad", "small"), default="original")
+    sec.add_argument("--cohort", choices=("original", "expanded", "broad", "small", "mid"), default="original")
     for name, default, help_text in (
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),
         ("output", Path("data/backtest/sec"), "Report and CSV output directory"),
         ("earnings", None, "Replay earnings dates from an earnings CSV"),
         ("prices", None, "Replay adjusted closing prices from a prices CSV"),
-        ("market-caps", None, "Replay the small-cohort market-cap snapshot from a CSV"),
+        ("market-caps", None, "Replay a size-screened cohort's market-cap snapshot from a CSV"),
     ):
         sec.add_argument(f"--{name}", type=Path, default=default, help=help_text)
     counts = sec.add_mutually_exclusive_group()
     counts.add_argument("--counts", type=Path, help="Replay mentions from a complete counts CSV")
     counts.add_argument("--resume-counts", type=Path, help="Reuse counts from a previous run of the same cohort")
     args = parser.parse_args()
-    if args.market_caps and args.cohort != "small":
-        parser.error("--market-caps requires --cohort small")
+    if args.market_caps and args.cohort not in {"small", "mid"}:
+        parser.error("--market-caps requires --cohort small or --cohort mid")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         return run_sec(args)

@@ -12,6 +12,7 @@ on:
           - expanded
           - broad
           - small
+          - mid
       resume_run:
         description: Earlier run ID for the same cohort and search settings
         type: string
@@ -64,7 +65,7 @@ jobs:
             fi
             previous="$RUNNER_TEMP/previous-backtest"
             options+=(--counts "$previous/counts.csv" --earnings "$previous/earnings.csv" --prices "$previous/prices.csv")
-            if [ "$BACKTEST_COHORT" = small ]; then
+            if [[ "$BACKTEST_COHORT" == small || "$BACKTEST_COHORT" == mid ]]; then
               options+=(--market-caps "$previous/market_caps.csv")
             fi
           elif [ -n "$RESUME_RUN" ]; then
