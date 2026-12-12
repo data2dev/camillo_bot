@@ -87,7 +87,7 @@ def validate_settings(settings):
         if type(minimum) is not int or minimum < 1:
             raise ValueError("The number of completed training signals must be a positive integer")
     if cap := settings.get("market_cap"):
-        if cap["snapshot"] >= start or not 0 < cap["minimum"] < cap["maximum"]:
+        if cap["snapshot"] >= start or not 0 < cap["minimum"] < cap.get("maximum", float("inf")):
             raise ValueError("Market-cap bounds must be positive and the snapshot must precede evaluation")
 
 
@@ -128,8 +128,13 @@ def run_sec(args):
     cap_estimates = []
     if cap_settings:
         qualified = []
+        excluded_issuers = {int(cik) for cik in cap_settings.get("excluded_issuers", {}).values()}
+        maximum = cap_settings.get("maximum", float("inf"))
         for case in cases:
             ticker = case["ticker"]
+            if int(case["cik"]) in excluded_issuers:
+                LOG.info("Skipping %s because its issuer is outside the research universe", ticker)
+                continue
             try:
                 estimate = (
                     cap_input[ticker] if cap_input is not None else estimate_market_cap(
@@ -137,7 +142,7 @@ def run_sec(args):
                     )
                 )
                 cap_estimates.append(estimate)
-                if cap_settings["minimum"] <= estimate.market_cap <= cap_settings["maximum"]:
+                if cap_settings["minimum"] <= estimate.market_cap <= maximum:
                     qualified.append(case)
             except (KeyError, OSError, ValueError, RuntimeError) as error:
                 errors.append(f"{ticker} market cap: {error}")
@@ -241,7 +246,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
     subcommands = parser.add_subparsers(dest="backtest", required=True)
     sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
-    sec.add_argument("--cohort", choices=("original", "expanded", "broad", "small", "mid"), default="original")
+    sec.add_argument("--cohort", choices=("original", "expanded", "broad", "small", "mid", "large"), default="original")
     for name, default, help_text in (
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),
@@ -255,8 +260,8 @@ def main():
     counts.add_argument("--counts", type=Path, help="Replay mentions from a complete counts CSV")
     counts.add_argument("--resume-counts", type=Path, help="Reuse counts from a previous run of the same cohort")
     args = parser.parse_args()
-    if args.market_caps and args.cohort not in {"small", "mid"}:
-        parser.error("--market-caps requires --cohort small or --cohort mid")
+    if args.market_caps and args.cohort not in {"small", "mid", "large"}:
+        parser.error("--market-caps requires a size-screened cohort (small, mid, or large)")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         return run_sec(args)

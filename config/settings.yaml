@@ -57,3 +57,20 @@ sec_mid:
     snapshot: 2024-12-31
     minimum: 2000000000
     maximum: 10000000000
+sec_large:
+  <<: *size_cohort
+  benchmark: RSP
+  market_cap:
+    snapshot: 2024-12-31
+    minimum: 10000000000
+    excluded_issuers:
+      Apple: '0000320193'
+      NVIDIA: '0001045810'
+      Microsoft: '0000789019'
+      Amazon: '0001018724'
+      Alphabet: '0001652044'
+      Meta Platforms: '0001326801'
+      Tesla: '0001318605'
+      Broadcom: '0001730168'
+      Berkshire Hathaway: '0001067983'
+      Eli Lilly: '0000059478'

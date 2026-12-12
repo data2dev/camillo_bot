@@ -352,12 +352,21 @@ def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by
 
 
 def write_market_cap_report(output, settings, estimates):
-    minimum, maximum = settings["minimum"], settings["maximum"]
+    minimum, maximum = settings["minimum"], settings.get("maximum", float("inf"))
+    bounds = (
+        f"at least ${minimum:,.0f}" if maximum == float("inf")
+        else f"between ${minimum:,.0f} and ${maximum:,.0f}"
+    )
+    exclusions = settings.get("excluded_issuers", {})
     lines = [
         "", "## Market-cap eligibility", "",
         f"Estimated caps on {settings['snapshot']} from last disclosed shares outstanding "
-        f"and the closing price. Include companies between ${minimum:,.0f} and ${maximum:,.0f}. "
+        f"and the closing price. Include companies worth {bounds}. "
         "The candidate list is retrospective and omits delisted companies.", "",
+    ]
+    if exclusions:
+        lines += [f"Issuers excluded from the cohort: {', '.join(exclusions)}.", ""]
+    lines += [
         "| Ticker | Estimated cap | Shares date | Filing date | Included |",
         "|---|---:|---|---|---|",
     ]

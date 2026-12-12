@@ -72,6 +72,27 @@ sec_mid:
   - {ticker: TDC, cik: '0000816761', term: Teradata}
   - {ticker: TTMI, cik: '0001116942', term: TTM Technologies}
   - {ticker: VRNS, cik: '0001361113', term: Varonis}
+sec_large:
+  - {ticker: ACN, cik: '0001467373', term: Accenture}
+  - {ticker: ADI, cik: '0000006281', term: Analog Devices}
+  - {ticker: ADP, cik: '0000008670', term: Automatic Data Processing}
+  - {ticker: AKAM, cik: '0001086222', term: Akamai Technologies}
+  - {ticker: APH, cik: '0000820313', term: Amphenol}
+  - {ticker: BAH, cik: '0001443646', term: Booz Allen Hamilton}
+  - {ticker: CDW, cik: '0001402057', term: CDW Corporation}
+  - {ticker: COHR, cik: '0000820318', term: Coherent Corp}
+  - {ticker: CRM, cik: '0001108524', term: Salesforce}
+  - {ticker: CTSH, cik: '0001058290', term: Cognizant}
+  - {ticker: DOCU, cik: '0001261333', term: DocuSign}
+  - {ticker: EPAM, cik: '0001352010', term: EPAM Systems}
+  - {ticker: GEN, cik: '0000849399', term: Gen Digital}
+  - {ticker: HPE, cik: '0001645590', term: Hewlett Packard Enterprise}
+  - {ticker: IBM, cik: '0000051143', term: IBM}
+  - {ticker: JBL, cik: '0000898293', term: Jabil}
+  - {ticker: KLAC, cik: '0000319201', term: KLA Corporation}
+  - {ticker: LRCX, cik: '0000707549', term: Lam Research}
+  - {ticker: MSI, cik: '0000068505', term: Motorola Solutions}
+  - {ticker: TXN, cik: '0000097476', term: Texas Instruments}
 youtube:
   - {name: Medicube, ticker: 278470.KS, expected: alert}
   - {name: Labubu, ticker: 9992.HK, expected: alert}
