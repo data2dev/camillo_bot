@@ -8,6 +8,7 @@
 - [x] Run the original cohort with live data. One 2025 holdout signal beat SPY, and both signals across the full run came from ESTC. The result remains inconclusive.
 - [x] Run the 15-company expansion with the signal rule fixed. The 2025 replication produced zero signals. Fastly was the sole first-half 2026 holdout signal and beat SPY by 35.40 percentage points. Three of seven calibration signals beat SPY. [Expanded SEC run](https://github.com/data2dev/camillo_bot/actions/runs/48941941845)
 - [x] Test 20 additional listed companies. The fixed rule produced 11 signals across 1,080 company-months. Two of the three 2025–June 2026 holdout signals made money and beat SPY. From 2024 forward, annual recalibration kept 1.5× every year, and both rules recorded two wins in four scored signals. The sample remains too sparse to establish a high win rate. [Completed broad SEC run](https://github.com/data2dev/camillo_bot/actions/runs/48944428953)
+- [x] Replay the broad cohort with looser screens. In January 2025–June 2026, 1.25× growth found 15 additional earnings events, with 10 wins. One-month persistence found 14 additional events, with six wins. The growth variant had weaker results in 2022–24. Treat it as a research-screen candidate pending a fresh evaluation. [Sensitivity run](https://github.com/data2dev/camillo_bot/actions/runs/48983038008)
 - [ ] Investigate ambiguous company mentions and verify release dates for any candidate signals before interpreting lead time. Treat a sparse holdout as inconclusive.
 
 ## 2. YouTube backtest
