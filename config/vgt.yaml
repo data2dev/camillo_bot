@@ -1,0 +1,13 @@
+index_name: VGT + Alphabet and Meta
+cap_floor: null
+exit_after_report_date: true
+post_earnings_sessions: 1
+mark_excluded_caps: true
+fund_ticker: VGT
+include_symbols: [GOOGL, META]
+exclude_ciks:
+  # At each prior year end rank the augmented technology universe by issuer.
+  # AAPL, MSFT, NVDA, Alphabet, Meta, AVGO are followed by the four listed below.
+  2024: [320193, 789019, 1045810, 1652044, 1326801, 1730168, 1341439, 796343, 1108524, 2488]
+  2025: [320193, 789019, 1045810, 1652044, 1326801, 1730168, 1341439, 1108524, 858877, 1467373]
+  2026: [320193, 789019, 1045810, 1652044, 1326801, 1730168, 1341439, 1321655, 2488, 723125]

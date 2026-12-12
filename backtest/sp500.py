@@ -15,6 +15,7 @@ from backtest.report import write_csv
 from backtest.sp500_report import combine, read_csv
 from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, scan_member
 from backtest.sp500_universe import prepare
+from backtest.vgt_universe import prepare_vgt
 from collectors.prices import adjusted_closes
 from collectors.sec import Edgar
 from utils.config import load_section
@@ -24,6 +25,7 @@ LOG = logging.getLogger(__name__)
 PILOTS = {
     "sp500": {"ADI", "APH", "CDW", "FIS", "GEN", "STX"},
     "nasdaq100": {"ADI", "CDW", "MELI", "MRVL", "STX", "WBD"},
+    "vgt": {"AAPL", "ADI", "APH", "CDW", "IBM", "MRVL", "STX", "ZBRA"},
 }
 
 
@@ -107,7 +109,7 @@ def execute_shard(args, config, settings):
 def main():
     parser = argparse.ArgumentParser(description="Run historical index SEC signals and score the pre-earnings entry.")
     parser.add_argument("--config", type=Path, default=Path("config"))
-    parser.add_argument("--index", choices=("sp500", "nasdaq100"), default="sp500")
+    parser.add_argument("--index", choices=("sp500", "nasdaq100", "vgt"), default="sp500")
     subparsers = parser.add_subparsers(dest="command", required=True)
     build = subparsers.add_parser("prepare")
     build.add_argument("--output", type=Path, required=True)
@@ -128,8 +130,8 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with (args.config / "sp500.yaml").open(encoding="utf-8") as source:
         config = yaml.safe_load(source)
-    if args.index == "nasdaq100":
-        with (args.config / "nasdaq100.yaml").open(encoding="utf-8") as source:
+    if args.index != "sp500":
+        with (args.config / f"{args.index}.yaml").open(encoding="utf-8") as source:
             config.update(yaml.safe_load(source))
     if args.command == "prepare":
         with (args.config / "backtest_cases.yaml").open(encoding="utf-8") as source:
@@ -138,10 +140,11 @@ def main():
             str(int(row["cik"])): row["term"]
             for group in cohorts.values() for row in group if "cik" in row
         }
-        count = (
-            prepare_nasdaq(config, args.output, args.shards, overrides, sec_client(args.output / "edgar"))
-            if args.index == "nasdaq100" else prepare(config, args.output, args.shards, overrides)
-        )
+        if args.index == "sp500":
+            count = prepare(config, args.output, args.shards, overrides)
+        else:
+            build = prepare_nasdaq if args.index == "nasdaq100" else prepare_vgt
+            count = build(config, args.output, args.shards, overrides, sec_client(args.output / "edgar"))
         print(f"Prepared {count} issuer-month rows")
     elif args.command == "scan":
         settings = load_section(args.config / "settings.yaml", "sec")

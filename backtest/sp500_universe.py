@@ -62,7 +62,7 @@ def write_universe(output, snapshots, metadata, shards, overrides):
                 observed, row = min(candidates, key=lambda item: item[0])
             else:
                 observed, row = None, {}
-            cik = str(int(row["CIK"])) if row else ""
+            cik = str(int(row["CIK"])) if row.get("CIK") else ""
             company = row.get("Security", ticker)
             key = cik or ticker
             shard = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big") % shards

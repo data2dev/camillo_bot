@@ -180,11 +180,23 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         known_caps = [float(row["market_cap"]) for row in identified if row.get("market_cap")]
         below = sum(value < 10_000_000_000 for value in known_caps)
         lines += [
-            "## Nasdaq-100 market-cap coverage", "",
+            "## Market-cap coverage", "",
             "Historical membership and the annual ten-issuer exclusion determine eligibility. "
             "The study uses no additional market-cap floor.",
             f"Estimated caps are available for {len(known_caps):,}/{len(identified):,} eligible "
             f"issuer-months. Of the known estimates, {below:,} are below $10 billion.", "",
+        ]
+    if config.get("fund_ticker"):
+        lines += [
+            "The universe uses the latest Vanguard N-PORT portfolio publicly filed by each "
+            "signal date, with Alphabet and Meta added before the ten-issuer exclusion.",
+            "Unmatched holdings retain their CUSIPs and stay visible in coverage. "
+            "Market caps are estimated in USD at the preceding year-end.",
+            f"Market caps were available for {sum(bool(row.get('market_cap')) for row in coverage):,}"
+            f"/{len(coverage):,} total issuer-months, including the excluded names.", "",
+        ]
+    elif no_cap_floor:
+        lines += [
             "Monthly membership matched the pinned historical reconstructions from "
             "shardul0701/NQ100-Survivorship-bias-data-2004-2026 and unliftedq/index-constitution. "
             "Additional issuer identifiers come from the SEC ticker directory.", "",

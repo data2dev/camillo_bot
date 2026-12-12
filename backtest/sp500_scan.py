@@ -11,10 +11,10 @@ from signals.trends import detect, month_end, months, shift_month
 LOG = logging.getLogger(__name__)
 COVERAGE_FIELDS = (
     "ticker", "cik", "company", "sector", "term", "month", "membership_date", "metadata_date",
-    "market_cap", "eligibility", "signal_status", "detail",
+    "market_cap", "market_cap_date", "eligibility", "signal_status", "detail",
 )
 TRADE_FIELDS = (
-    "ticker", "cik", "company", "sector", "term", "market_cap", "signal_date",
+    "ticker", "cik", "company", "sector", "term", "market_cap", "market_cap_date", "signal_date",
     "sustained_growth_ratio", "filing_date", "report_date", "entry_rule", "exit_rule", "entry_date", "exit_date",
     "holding_sessions", "entry_price", "exit_price", "stock_return", "benchmark_return",
     "excess_return", "win", "max_drawdown", "drawdown_peak_date", "drawdown_trough_date",
@@ -112,7 +112,8 @@ def exit_rule_name(settings):
 def late_trade(member, signal, filings, reports, prices, benchmark, sessions, settings):
     row = {key: member[key] for key in ("ticker", "cik", "company", "sector", "term")}
     row.update(
-        market_cap=member["market_cap"], signal_date=signal.available,
+        market_cap=member["market_cap"], market_cap_date=member.get("market_cap_date"),
+        signal_date=signal.available,
         sustained_growth_ratio=signal.sustained_ratio, entry_rule="before_earnings",
         exit_rule=exit_rule_name(settings),
     )
@@ -168,7 +169,8 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
             row.update(eligibility="top_ten_excluded", signal_status="out_of_scope")
         else:
             in_scope[month] = row
-    if not in_scope:
+    priced_months = coverage if config.get("mark_excluded_caps") else in_scope
+    if not priced_months:
         return list(coverage.values()), [], {}
 
     first_snapshot = min(config["share_snapshots"].values())
@@ -180,7 +182,7 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
     years = {}
     floor = config.get("cap_floor", settings["market_cap"]["minimum"])
     no_cap_status = "eligible" if floor is None else "cap_unverified"
-    for year in sorted({month.year for month in in_scope}):
+    for year in sorted({month.year for month in priced_months}):
         snapshot = config["share_snapshots"][year]
         if snapshot not in raw:
             years[year] = (None, no_cap_status, "No price on the market-cap snapshot date")
@@ -194,6 +196,9 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
             continue
         eligibility = "eligible" if floor is None or cap >= floor else "below_cap_floor"
         years[year] = (cap, eligibility, "")
+    for month, row in priced_months.items():
+        cap, _, detail = years[month.year]
+        row.update(market_cap=cap, market_cap_date=config["share_snapshots"][month.year], detail=detail)
     for month, row in in_scope.items():
         cap, eligibility, detail = years[month.year]
         row.update(
@@ -246,7 +251,9 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
             row = coverage[month]
             row.update(signal_status="earnings_data_unavailable", detail=str(error))
             trades.append({
-                **{key: row[key] for key in ("ticker", "cik", "company", "sector", "term", "market_cap")},
+                **{key: row[key] for key in (
+                    "ticker", "cik", "company", "sector", "term", "market_cap", "market_cap_date",
+                )},
                 "signal_date": month, "sustained_growth_ratio": signals[month].sustained_ratio,
                 "status": "earnings_data_unavailable",
             })

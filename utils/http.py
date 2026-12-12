@@ -19,7 +19,7 @@ class JsonClient:
         self.shared_queue = shared_queue
         self.next_request = {}
 
-    def get(self, url: str, *, max_age: float | None = None, validate=None):
+    def get(self, url: str, *, max_age: float | None = None, validate=None, decode=json.load):
         key = hashlib.sha256(url.encode()).hexdigest()
         cached = self.cache / f"{key}.json"
         if cached.exists() and (
@@ -41,7 +41,7 @@ class JsonClient:
             self.next_request[queue] = time.monotonic() + self.interval
             try:
                 with urlopen(request, timeout=30) as response:
-                    payload = json.load(response)
+                    payload = decode(response)
                 if validate:
                     validate(payload)
                 break
