@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from backtest.report import signal_quality, write_csv
 from backtest.sec import Outcome, evaluate
+from backtest.walk_forward import annual_decisions
 from collectors.sec import Edgar, SEARCH, SUBMISSIONS
 from signals.trends import detect, months
 from utils.config import load_section
@@ -74,6 +75,30 @@ class SecBacktestTest(unittest.TestCase):
             Outcome("MISSING", *period, signal, "missing_prices"),
         ]
         self.assertEqual(signal_quality(rows), (2, "1/2", "1/2", 1, "+8.00%"))
+
+    def test_annual_recalibration_waits_for_exit_before_using_a_result(self):
+        signal = next(detect(self.counts, self.settings))
+        prior = date(2023, 12, 1)
+        closed = date(2023, 12, 29)
+        year_boundary = date(2024, 1, 1)
+        rows = {
+            1.5: [
+                Outcome("MDB", "calibration", prior, signal, "scored",
+                        exit=closed, stock_return=-0.10, excess_return=-0.10),
+                Outcome("PD", "calibration", prior, signal, "scored",
+                        exit=closed, stock_return=0.10, excess_return=-0.10),
+            ],
+            2.0: [
+                Outcome("MDB", "calibration", prior, signal, "scored",
+                        exit=closed, stock_return=0.10, excess_return=0.05),
+                Outcome("PD", "calibration", prior, signal, "scored",
+                        exit=year_boundary, stock_return=0.20, excess_return=0.15),
+            ],
+        }
+        first, second = annual_decisions(rows, first_year=2024, last_year=2025,
+                                         fixed_ratio=1.5, min_scored=2)
+        self.assertEqual((first.ratio, first.training_wins, first.training_scored), (1.5, 0, 2))
+        self.assertEqual((second.ratio, second.training_wins, second.training_scored), (2.0, 2, 2))
 
     def test_cli_replays_all_inputs_and_writes_report(self):
         with tempfile.TemporaryDirectory() as directory:

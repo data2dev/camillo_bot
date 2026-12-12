@@ -18,6 +18,27 @@ sec_expanded:
   - {ticker: SNOW, cik: '0001640147', term: Snowflake}
   - {ticker: TWLO, cik: '0001447669', term: Twilio}
   - {ticker: ZS, cik: '0001713683', term: Zscaler}
+sec_broad:
+  - {ticker: ADBE, cik: '0000796343', term: Adobe}
+  - {ticker: ADSK, cik: '0000769397', term: Autodesk}
+  - {ticker: AMAT, cik: '0000006951', term: Applied Materials}
+  - {ticker: AMD, cik: '0000002488', term: Advanced Micro Devices}
+  - {ticker: ANET, cik: '0001596532', term: Arista Networks}
+  - {ticker: AVGO, cik: '0001730168', term: Broadcom}
+  - {ticker: CDNS, cik: '0000813672', term: Cadence Design Systems}
+  - {ticker: CSCO, cik: '0000858877', term: Cisco}
+  - {ticker: FTNT, cik: '0001262039', term: Fortinet}
+  - {ticker: INTC, cik: '0000050863', term: Intel}
+  - {ticker: INTU, cik: '0000896878', term: Intuit}
+  - {ticker: MU, cik: '0000723125', term: Micron Technology}
+  - {ticker: NTAP, cik: '0001002047', term: NetApp}
+  - {ticker: NVDA, cik: '0001045810', term: Nvidia}
+  - {ticker: ORCL, cik: '0001341439', term: Oracle}
+  - {ticker: PANW, cik: '0001327567', term: Palo Alto Networks}
+  - {ticker: QCOM, cik: '0000804328', term: Qualcomm}
+  - {ticker: SNPS, cik: '0000883241', term: Synopsys}
+  - {ticker: VRSN, cik: '0001014473', term: VeriSign}
+  - {ticker: WDAY, cik: '0001327811', term: Workday}
 youtube:
   - {name: Medicube, ticker: 278470.KS, expected: alert}
   - {name: Labubu, ticker: 9992.HK, expected: alert}

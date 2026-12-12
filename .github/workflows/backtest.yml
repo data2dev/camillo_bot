@@ -10,6 +10,7 @@ on:
         options:
           - original
           - expanded
+          - broad
 
 permissions:
   contents: read

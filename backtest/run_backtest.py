@@ -73,13 +73,25 @@ def validate_settings(settings):
     warmup = 12 + settings["rolling_months"] + settings["persistence_months"] - 1
     if history > shift_month(start, -warmup):
         raise ValueError(f"History must start at least {warmup} months before evaluation")
+    if walk_forward := settings.get("walk_forward"):
+        first_year = walk_forward["start"]
+        ratios = walk_forward["ratios"]
+        if not start < first_year <= end or (first_year.month, first_year.day) != (1, 1):
+            raise ValueError("Annual recalibration must start on January 1 within the evaluation")
+        if settings["min_yoy_ratio"] not in ratios or any(
+            not isfinite(ratio) or ratio < settings["min_yoy_ratio"] for ratio in ratios
+        ):
+            raise ValueError("Recalibration needs the fixed ratio and ratios at least as strict")
+        minimum = walk_forward["min_completed_signals"]
+        if type(minimum) is not int or minimum < 1:
+            raise ValueError("The number of completed training signals must be a positive integer")
 
 
 def run_sec(args):
     settings = load_section(args.config / "settings.yaml", "sec")
     case_section = "sec"
-    if args.cohort == "expanded":
-        case_section = "sec_expanded"
+    if args.cohort != "original":
+        case_section = f"sec_{args.cohort}"
         settings.update(load_section(args.config / "settings.yaml", case_section))
     cases = load_section(args.config / "backtest_cases.yaml", case_section)
     validate_settings(settings)
@@ -103,6 +115,9 @@ def run_sec(args):
         return {day: price for day, price in price_input[ticker].items() if start <= day <= cutoff}
 
     errors, outcomes = [], []
+    walk_forward = settings.get("walk_forward")
+    ratios = walk_forward["ratios"] if walk_forward else [settings["min_yoy_ratio"]]
+    outcomes_by_ratio = {ratio: [] for ratio in ratios}
     all_counts, all_earnings, all_prices = {}, {}, {}
     benchmark_ticker = settings["benchmark"]
     try:
@@ -140,6 +155,14 @@ def run_sec(args):
             all_prices[ticker] = prices
             rows = list(evaluate(ticker, counts, earnings, prices, benchmark, settings))
             outcomes.extend(rows)
+            for ratio in ratios:
+                if ratio == settings["min_yoy_ratio"]:
+                    outcomes_by_ratio[ratio].extend(rows)
+                else:
+                    outcomes_by_ratio[ratio].extend(evaluate(
+                        ticker, counts, earnings, prices, benchmark,
+                        {**settings, "min_yoy_ratio": ratio},
+                    ))
             missing_prices = sum(row.status == "missing_prices" for row in rows)
             if missing_prices:
                 errors.append(f"{ticker}: {missing_prices} observations are missing price coverage")
@@ -154,7 +177,7 @@ def run_sec(args):
             ("prices", args.prices, "Yahoo Finance"),
         )
     )
-    write_report(args.output, settings, cases, outcomes, errors, sources)
+    write_report(args.output, settings, cases, outcomes, errors, sources, outcomes_by_ratio)
     write_csv(
         args.output / "counts.csv", ("ticker", "month", "count"),
         ((ticker, month, count) for ticker, rows in all_counts.items() for month, count in sorted(rows.items())),
@@ -177,7 +200,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
     subcommands = parser.add_subparsers(dest="backtest", required=True)
     sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
-    sec.add_argument("--cohort", choices=("original", "expanded"), default="original")
+    sec.add_argument("--cohort", choices=("original", "expanded", "broad"), default="original")
     for name, default, help_text in (
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),

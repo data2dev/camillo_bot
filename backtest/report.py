@@ -4,6 +4,7 @@ from pathlib import Path
 from statistics import mean
 
 from backtest.sec import evaluation_periods
+from backtest.walk_forward import annual_decisions, is_win
 
 
 def write_csv(path: Path, fields, rows):
@@ -49,16 +50,83 @@ def signal_quality(rows):
     )
 
 
-def write_report(output, settings, cases, outcomes, errors, sources):
+def win_summary(rows):
+    scored = [row for row in rows if row.status == "scored"]
+    wins = sum(is_win(row) for row in scored)
+    count = f"{wins}/{len(scored)}" if scored else "—"
+    return f"{len(rows)} | {count}"
+
+
+def walk_forward_report(output, settings, outcomes_by_ratio):
+    config = settings["walk_forward"]
+    fixed_ratio = settings["min_yoy_ratio"]
+    decisions = list(annual_decisions(
+        outcomes_by_ratio, first_year=config["start"].year,
+        last_year=settings["evaluation_end"].year, fixed_ratio=fixed_ratio,
+        min_scored=config["min_completed_signals"],
+    ))
+    signal_rows = {
+        ratio: [row for row in rows if row.signal] for ratio, rows in outcomes_by_ratio.items()
+    }
+    lines = [
+        "## Annual recalibration", "",
+        f"Each January, rank the configured ratios ({', '.join(map(str, config['ratios']))}) "
+        "by a Wilson lower bound on the pooled historical win rate. An eligible ratio needs "
+        f"at least {config['min_completed_signals']} scored signals with exits before January 1. "
+        f"Use {fixed_ratio}× if none qualify and favor it on exact ties. Track each ratio's "
+        "signal episodes continuously across year boundaries. A win requires both a positive "
+        "stock return and a return above the benchmark. Overlapping trades can be correlated.", "",
+        "| Signal quarter | Ratio | Fixed signals | Fixed wins/scored | "
+        "Recalibrated signals | Recalibrated wins/scored |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    all_fixed, all_adaptive = [], []
+    for decision in decisions:
+        fixed = [row for row in signal_rows[fixed_ratio] if row.anchor.year == decision.year]
+        adaptive = [row for row in signal_rows[decision.ratio] if row.anchor.year == decision.year]
+        all_fixed.extend(fixed)
+        all_adaptive.extend(adaptive)
+        last_quarter = (
+            (settings["evaluation_end"].month - 1) // 3 + 1
+            if decision.year == settings["evaluation_end"].year else 4
+        )
+        for quarter in range(1, last_quarter + 1):
+            fixed_rows = [row for row in fixed if (row.anchor.month - 1) // 3 + 1 == quarter]
+            adaptive_rows = [row for row in adaptive if (row.anchor.month - 1) // 3 + 1 == quarter]
+            lines.append(
+                f"| {decision.year} Q{quarter} | {decision.ratio}× | "
+                f"{win_summary(fixed_rows)} | {win_summary(adaptive_rows)} |"
+            )
+    lines += [f"| Total | — | {win_summary(all_fixed)} | {win_summary(all_adaptive)} |", ""]
+    write_csv(
+        output / "annual_thresholds.csv",
+        ("year", "ratio", "training_wins", "training_scored"),
+        ((item.year, item.ratio, item.training_wins, item.training_scored) for item in decisions),
+    )
+    write_csv(
+        output / "threshold_signals.csv",
+        ("ratio", "ticker", "signal_date", "status", "exit", "stock_return", "excess_return"),
+        (
+            (ratio, row.ticker, row.anchor, row.status, row.exit, row.stock_return, row.excess_return)
+            for ratio, rows in signal_rows.items() for row in rows
+        ),
+    )
+    return lines
+
+
+def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by_ratio):
     output.mkdir(parents=True, exist_ok=True)
     stage = "Partial run" if errors else "Completed run"
     periods = evaluation_periods(settings)
     period_dates = ", ".join(f"{label} from {day}" for label, day in periods.items())
+    crossing_policy = (
+        "Trades can exit after the signal period ends. "
+        if "walk_forward" in settings else "Trades that exit in a later period are excluded from returns. "
+    )
     lines = [
         "# SEC mention backtest", "",
         f"**{stage}.** Inputs: {sources}. Data cutoff: {settings['as_of']}.", "",
-        f"Evaluation: {period_dates}, through {settings['evaluation_end']}. "
-        "Trades that exit in a later period are excluded from returns. "
+        f"Evaluation: {period_dates}, through {settings['evaluation_end']}. {crossing_policy}"
         f"Cohort size: {len(cases)}. The cases were selected retrospectively.", "",
         "## Results", "",
         "| Period | Group | Observations | Scored | Positive excess returns | Mean excess return |",
@@ -80,6 +148,8 @@ def write_report(output, settings, cases, outcomes, errors, sources):
     for period, period_rows in by_period.items():
         quality = " | ".join(str(value) for value in signal_quality(period_rows))
         lines.append(f"| {period} | {quality} |")
+    if "walk_forward" in settings:
+        lines += ["", *walk_forward_report(output, settings, outcomes_by_ratio)]
     lines += [
         "", "## Signals by case", "",
         "| Ticker | First signal | Signals | Scored | Mean lead (calendar days) |",

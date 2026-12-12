@@ -16,6 +16,7 @@ The workflow uses EDGAR full-text hit counts, 8-K Item 2.02 filings, and Yahoo F
 
 - **Original** covers MongoDB (MDB), Datadog (DDOG), and Elasticsearch (ESTC), with 2023–24 calibration and a 2025 holdout.
 - **Expanded** tests 15 previously untested U.S. public software companies across developer tools, cloud infrastructure, cybersecurity, and enterprise applications. The universe was chosen before running these cases, using companies already public by the end of 2021 with recognizable terms to search. It uses the same thresholds, with 2023–24 calibration, 2025 replication on new companies, and January–June 2026 holdout signal dates. Data through December 11, 2026 gives late signals time to reach the defined earnings and exit window. The selected-company sample can miss delisted and failed firms.
+- **Broad** adds 20 previously untested U.S. public companies from mature software, networking, cybersecurity, and semiconductor businesses. It uses 2022–23 for initial training and compares the fixed 1.5× rule with annual recalibration on January 2024 through June 2026 signals. Each January, it selects among 1.5×, 1.75×, and 2.0× using only completed trades and a conservative estimate of the win rate. A win requires a positive stock return and a return above SPY. Quarterly results and threshold decisions are included in the artifact. The retrospective cohort favors firms that survived to the present.
 
 A signal fires after the trailing three completed months have at least 1.5× the hits from the same months a year earlier for two months in a row, subject to minimum counts. Each episode triggers once. For a rare-signal strategy, examine how many signals had positive stock returns and beat SPY, how many companies produced those signals, and how the signals compare with the same stocks' other months. EDGAR hits can include duplicate filings and self-mentions, and the filings are only a proxy for release dates.
 
@@ -40,6 +41,6 @@ python -m backtest.run_backtest sec --cohort expanded \
   --prices sec-backtest/prices.csv
 ```
 
-Use `--cohort original` when replaying the original three-company artifact.
+Use the same cohort as the downloaded artifact.
 
 The SEC cache and generated reports are local files. Keep live credentials in GitHub Actions secrets or your local environment. See [ROADMAP.md](ROADMAP.md) for the YouTube backtest and later monitoring work.
