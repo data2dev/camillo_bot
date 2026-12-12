@@ -93,6 +93,31 @@ sec_large:
   - {ticker: LRCX, cik: '0000707549', term: Lam Research}
   - {ticker: MSI, cik: '0000068505', term: Motorola Solutions}
   - {ticker: TXN, cik: '0000097476', term: Texas Instruments}
+sec_large_fresh:
+  - {ticker: AME, cik: '0001037868', term: AMETEK}
+  - {ticker: BKNG, cik: '0001075531', term: Booking Holdings}
+  - {ticker: CCI, cik: '0001051470', term: Crown Castle}
+  - {ticker: EBAY, cik: '0001065088', term: eBay}
+  - {ticker: ETN, cik: '0001551182', term: Eaton Corporation}
+  - {ticker: FFIV, cik: '0001048695', term: F5 Inc}
+  - {ticker: FIS, cik: '0001136893', term: Fidelity National Information Services}
+  - {ticker: FSLR, cik: '0001274494', term: First Solar}
+  - {ticker: GLW, cik: '0000024741', term: Corning Incorporated}
+  - {ticker: HUBB, cik: '0000048898', term: Hubbell Incorporated}
+  - {ticker: IT, cik: '0000749251', term: Gartner}
+  - {ticker: KEYS, cik: '0001601046', term: Keysight Technologies}
+  - {ticker: LDOS, cik: '0001336920', term: Leidos}
+  - {ticker: MRVL, cik: '0001835632', term: Marvell Technology}
+  - {ticker: NTNX, cik: '0001618732', term: Nutanix}
+  - {ticker: 'ON', cik: '0001097864', term: ON Semiconductor}
+  - {ticker: ROP, cik: '0000882835', term: Roper Technologies}
+  - {ticker: STX, cik: '0001137789', term: Seagate}
+  - {ticker: SWKS, cik: '0000004127', term: Skyworks Solutions}
+  - {ticker: TER, cik: '0000097210', term: Teradyne}
+  - {ticker: TRMB, cik: '0000864749', term: Trimble}
+  - {ticker: TYL, cik: '0000860731', term: Tyler Technologies}
+  - {ticker: VRSK, cik: '0001442145', term: Verisk Analytics}
+  - {ticker: ZBRA, cik: '0000877212', term: Zebra Technologies}
 youtube:
   - {name: Medicube, ticker: 278470.KS, expected: alert}
   - {name: Labubu, ticker: 9992.HK, expected: alert}

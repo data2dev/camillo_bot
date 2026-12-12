@@ -57,7 +57,7 @@ sec_mid:
     snapshot: 2024-12-31
     minimum: 2000000000
     maximum: 10000000000
-sec_large:
+sec_large: &large_cohort
   <<: *size_cohort
   benchmark: RSP
   min_yoy_ratio: 1.5
@@ -78,3 +78,5 @@ sec_large:
       Broadcom: '0001730168'
       Berkshire Hathaway: '0001067983'
       Eli Lilly: '0000059478'
+sec_large_fresh:
+  <<: *large_cohort

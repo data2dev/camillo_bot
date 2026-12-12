@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       cohort:
-        description: Cohort to evaluate (small, mid, and large are the current research cohorts)
+        description: Cohort to evaluate
         type: choice
         default: large
         options:
@@ -14,6 +14,7 @@ on:
           - small
           - mid
           - large
+          - large_fresh
       resume_run:
         description: Earlier run ID for the same cohort and search settings
         type: string
@@ -66,9 +67,9 @@ jobs:
             fi
             previous="$RUNNER_TEMP/previous-backtest"
             options+=(--counts "$previous/counts.csv" --earnings "$previous/earnings.csv" --prices "$previous/prices.csv")
-            if [[ "$BACKTEST_COHORT" == small || "$BACKTEST_COHORT" == mid || "$BACKTEST_COHORT" == large ]]; then
-              options+=(--market-caps "$previous/market_caps.csv")
-            fi
+            case "$BACKTEST_COHORT" in
+              small|mid|large|large_fresh) options+=(--market-caps "$previous/market_caps.csv") ;;
+            esac
           elif [ -n "$RESUME_RUN" ]; then
             options+=(--resume-counts "$RUNNER_TEMP/previous-backtest/counts.csv")
           fi

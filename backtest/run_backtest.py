@@ -120,6 +120,8 @@ def run_sec(args):
     )
     price_input = read_observations(args.prices, "date", "adjusted_close", price_value) if args.prices else None
     cap_settings = settings.get("market_cap")
+    if args.market_caps and not cap_settings:
+        raise ValueError("--market-caps requires a size-screened cohort")
     cap_input = load_cap_estimates(args.market_caps, cap_settings["snapshot"]) if args.market_caps else None
     edgar = None
     if count_input is None or earnings_input is None or (cap_settings and cap_input is None):
@@ -257,7 +259,10 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
     subcommands = parser.add_subparsers(dest="backtest", required=True)
     sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
-    sec.add_argument("--cohort", choices=("original", "expanded", "broad", "small", "mid", "large"), default="original")
+    sec.add_argument(
+        "--cohort", choices=("original", "expanded", "broad", "small", "mid", "large", "large_fresh"),
+        default="original",
+    )
     for name, default, help_text in (
         ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
         ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),
@@ -271,8 +276,6 @@ def main():
     counts.add_argument("--counts", type=Path, help="Replay mentions from a complete counts CSV")
     counts.add_argument("--resume-counts", type=Path, help="Reuse counts from a previous run of the same cohort")
     args = parser.parse_args()
-    if args.market_caps and args.cohort not in {"small", "mid", "large"}:
-        parser.error("--market-caps requires a size-screened cohort (small, mid, or large)")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         return run_sec(args)
