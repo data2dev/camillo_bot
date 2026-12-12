@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from backtest.report import write_csv
 from backtest.sp500_universe import normalize_ticker, sp500_metadata, write_universe
 from collectors.nport import fund_portfolios
+from collectors.openfigi import cusip_symbols
 from signals.trends import months
 
 SEC_COMPANIES = "https://www.sec.gov/files/company_tickers.json"
@@ -25,15 +26,18 @@ def name_key(name):
     return "".join(words)
 
 
+def single_issuer(candidates):
+    if candidates and len({cik for _, cik, _ in candidates}) == 1:
+        return min(candidates)
+    return None
+
+
 def resolve_holding(holding, names, tickers):
     ticker = normalize_ticker(holding["ticker"])
     if ticker in tickers:
         return tickers[ticker]
     key = name_key(holding["name"])
-    candidates = names.get(key, set())
-    if len({cik for _, cik, _ in candidates}) == 1:
-        return min(candidates)
-    return None
+    return single_issuer(names.get(key, set()))
 
 
 def prepare_vgt(config, output, shards, overrides, client):
@@ -58,6 +62,12 @@ def prepare_vgt(config, output, shards, overrides, client):
     for _, item in active.items():
         names[name_key(item[2])].add(item)
 
+    unresolved = {
+        holding["cusip"]
+        for _, _, _, _, holdings in portfolios for holding in holdings
+        if not resolve_holding(holding, names, known_tickers)
+    }
+    cusip_mapping = cusip_symbols(unresolved)
     snapshots, raw_holdings = [], {}
     for anchor in months(start, config["evaluation_end"]):
         available = [row for row in portfolios if row[0] <= anchor]
@@ -69,6 +79,15 @@ def prepare_vgt(config, output, shards, overrides, client):
         symbols = set(config["include_symbols"])
         for holding in holdings:
             resolved = resolve_holding(holding, names, known_tickers)
+            status = "ticker_or_exact_name"
+            if resolved is None:
+                candidates = {
+                    known_tickers[symbol]
+                    for ticker in cusip_mapping.get(holding["cusip"], set())
+                    if (symbol := normalize_ticker(ticker)) in known_tickers
+                }
+                resolved = single_issuer(candidates)
+                status = "cusip_and_ticker"
             if resolved:
                 ticker, cik, company = resolved
             else:
@@ -81,7 +100,7 @@ def prepare_vgt(config, output, shards, overrides, client):
                 }))
             raw_holdings[accession, holding["cusip"], holding["name"]] = (
                 effective, filed, accession, url, holding["cusip"], holding["name"], holding["value_usd"],
-                ticker, cik, "matched" if cik else "issuer_unresolved",
+                ticker, cik, status if cik else "issuer_unresolved",
             )
         for ticker in config["include_symbols"]:
             if not meta[ticker] and ticker in active:
