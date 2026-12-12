@@ -1,0 +1,41 @@
+name: SEC backtest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Run SEC backtest
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: python -m backtest.run_backtest sec
+      - name: Add report to run summary
+        if: always()
+        run: |
+          if [ -f data/backtest/sec/report.md ]; then
+            cat data/backtest/sec/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload report and inputs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: sec-backtest
+          path: data/backtest/sec/
+          if-no-files-found: ignore

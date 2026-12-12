@@ -1,0 +1,193 @@
+import argparse
+import csv
+import logging
+import os
+import re
+from collections import defaultdict
+from datetime import date, timedelta
+from math import isfinite
+from pathlib import Path
+
+from backtest.report import write_csv, write_report
+from backtest.sec import evaluate
+from collectors.prices import adjusted_closes
+from collectors.sec import Edgar
+from signals.trends import month_end, months, shift_month
+from utils.config import load_section
+from utils.http import JsonClient
+
+LOG = logging.getLogger(__name__)
+
+
+def read_observations(path, date_field, value_field=None, convert=None):
+    observations = defaultdict(dict)
+    with path.open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        expected = {"ticker", date_field}
+        if value_field:
+            expected.add(value_field)
+        if not expected.issubset(reader.fieldnames or []):
+            raise ValueError(f"{path} requires columns {', '.join(sorted(expected))}")
+        for row in reader:
+            ticker, day = row["ticker"], date.fromisoformat(row[date_field])
+            if day in observations[ticker]:
+                raise ValueError(f"{path} has a duplicate observation for {ticker} on {day}")
+            observations[ticker][day] = convert(row[value_field]) if value_field else None
+    return observations
+
+
+def count_value(value):
+    count = int(value)
+    if count < 0:
+        raise ValueError("EDGAR counts must be nonnegative")
+    return count
+
+
+def price_value(value):
+    price = float(value)
+    if not isfinite(price) or price <= 0:
+        raise ValueError("Adjusted closing prices must be positive and finite")
+    return price
+
+
+def validate_settings(settings):
+    history, start, holdout, end, cutoff = (
+        settings[name] for name in (
+            "history_start", "evaluation_start", "holdout_start", "evaluation_end", "as_of",
+        )
+    )
+    if not history < start <= holdout <= end <= cutoff <= date.today():
+        raise ValueError("SEC dates must be chronological and the cutoff cannot be in the future")
+    if any(day.day != 1 for day in (history, start, holdout)):
+        raise ValueError("History, evaluation, and holdout starts must be first-of-month dates")
+    positive_ints = (
+        "rolling_months", "persistence_months", "min_prior_count", "min_current_count",
+        "max_days_to_earnings", "post_earnings_sessions",
+    )
+    if any(type(settings[name]) is not int or settings[name] < 1 for name in positive_ints):
+        raise ValueError("Window, persistence, minimum counts, and timing settings must be positive integers")
+    if not isfinite(settings["min_yoy_ratio"]) or settings["min_yoy_ratio"] <= 1:
+        raise ValueError("The minimum year-over-year ratio must be finite and above one")
+    warmup = 12 + settings["rolling_months"] + settings["persistence_months"] - 1
+    if history > shift_month(start, -warmup):
+        raise ValueError(f"History must start at least {warmup} months before evaluation")
+
+
+def run_sec(args):
+    settings = load_section(args.config / "settings.yaml", "sec")
+    cases = load_section(args.config / "backtest_cases.yaml", "sec")
+    validate_settings(settings)
+    start, cutoff = settings["evaluation_start"], settings["as_of"]
+    count_months = list(months(
+        settings["history_start"], settings["evaluation_end"].replace(day=1) - timedelta(days=1),
+    ))
+    count_input = read_observations(args.counts, "month", "count", count_value) if args.counts else None
+    earnings_input = read_observations(args.earnings, "date") if args.earnings else None
+    price_input = read_observations(args.prices, "date", "adjusted_close", price_value) if args.prices else None
+    edgar = None
+    if count_input is None or earnings_input is None:
+        contact = os.environ.get("SEC_CONTACT_EMAIL", "").strip()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", contact):
+            raise ValueError("Set SEC_CONTACT_EMAIL to a real contact email for live EDGAR requests")
+        edgar = Edgar(JsonClient(args.cache / "sec", f"Camillo Bot Research {contact}"))
+
+    def prices_for(ticker):
+        if price_input is None:
+            return adjusted_closes(ticker, start, cutoff, args.cache / "prices")
+        return {day: price for day, price in price_input[ticker].items() if start <= day <= cutoff}
+
+    errors, outcomes = [], []
+    all_counts, all_earnings, all_prices = {}, {}, {}
+    benchmark_ticker = settings["benchmark"]
+    try:
+        benchmark = prices_for(benchmark_ticker)
+        if not benchmark:
+            raise ValueError("no sessions in the evaluation window")
+        all_prices[benchmark_ticker] = benchmark
+    except (OSError, ValueError, RuntimeError) as error:
+        errors.append(f"{benchmark_ticker} prices: {error}")
+        benchmark = {}
+
+    for case in cases:
+        ticker, term = case["ticker"], case["term"]
+        LOG.info("Collecting inputs for %s (%s)", ticker, term)
+        try:
+            if count_input is None:
+                counts = {
+                    month: edgar.mention_count(term, month, month_end(month), settings["forms"])
+                    for month in count_months
+                }
+            else:
+                missing = [month for month in count_months if month not in count_input[ticker]]
+                if missing:
+                    raise ValueError(f"missing {len(missing)} months of counts, beginning {missing[0]}")
+                counts = {month: count_input[ticker][month] for month in count_months}
+            all_counts[ticker] = counts
+            earnings = (
+                edgar.earnings_dates(case["cik"], start, cutoff) if earnings_input is None
+                else {day for day in earnings_input[ticker] if start <= day <= cutoff}
+            )
+            all_earnings[ticker] = earnings
+            if not earnings:
+                errors.append(f"{ticker}: no earnings dates in the evaluation and follow-up window")
+            prices = prices_for(ticker)
+            all_prices[ticker] = prices
+            rows = list(evaluate(ticker, counts, earnings, prices, benchmark, settings))
+            outcomes.extend(rows)
+            missing_prices = sum(row.status == "missing_prices" for row in rows)
+            if missing_prices:
+                errors.append(f"{ticker}: {missing_prices} observations are missing price coverage")
+        except (KeyError, OSError, ValueError, RuntimeError) as error:
+            errors.append(f"{ticker}: {error}")
+
+    sources = ", ".join(
+        f"{name} ({'CSV' if path else provider})"
+        for name, path, provider in (
+            ("mentions", args.counts, "EDGAR full-text"),
+            ("earnings", args.earnings, "EDGAR submissions"),
+            ("prices", args.prices, "Yahoo Finance"),
+        )
+    )
+    write_report(args.output, settings, cases, outcomes, errors, sources)
+    write_csv(
+        args.output / "counts.csv", ("ticker", "month", "count"),
+        ((ticker, month, count) for ticker, rows in all_counts.items() for month, count in sorted(rows.items())),
+    )
+    write_csv(
+        args.output / "earnings.csv", ("ticker", "date"),
+        ((ticker, day) for ticker, days in all_earnings.items() for day in sorted(days)),
+    )
+    write_csv(
+        args.output / "prices.csv", ("ticker", "date", "adjusted_close"),
+        ((ticker, day, price) for ticker, rows in all_prices.items() for day, price in sorted(rows.items())),
+    )
+    for error in errors:
+        LOG.error("%s", error)
+    print(f"Report: {args.output / 'report.md'}")
+    return int(bool(errors))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run a Camillo Bot research backtest.")
+    subcommands = parser.add_subparsers(dest="backtest", required=True)
+    sec = subcommands.add_parser("sec", help="Test whether EDGAR mention growth leads earnings-period returns")
+    for name, default, help_text in (
+        ("config", Path("config"), "Directory containing settings.yaml and backtest_cases.yaml"),
+        ("cache", Path(".cache/backtest"), "Local HTTP and price-provider cache"),
+        ("output", Path("data/backtest/sec"), "Report and CSV output directory"),
+        ("counts", None, "Replay mentions from a counts CSV"),
+        ("earnings", None, "Replay earnings dates from an earnings CSV"),
+        ("prices", None, "Replay adjusted closing prices from a prices CSV"),
+    ):
+        sec.add_argument(f"--{name}", type=Path, default=default, help=help_text)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    try:
+        return run_sec(args)
+    except (KeyError, OSError, TypeError, ValueError) as error:
+        LOG.error("%s", error)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

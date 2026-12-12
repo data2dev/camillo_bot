@@ -1,0 +1,9 @@
+sec:
+  - {ticker: MDB, cik: '0001441816', term: MongoDB}
+  - {ticker: DDOG, cik: '0001561550', term: Datadog}
+  - {ticker: ESTC, cik: '0001707753', term: Elasticsearch}
+youtube:
+  - {name: Medicube, ticker: 278470.KS, expected: alert}
+  - {name: Labubu, ticker: 9992.HK, expected: alert}
+  - {name: Dubai chocolate, ticker: LISN.SW, expected: reject}
+  - {name: Barbie, ticker: MAT, expected: alert, deadline: 2023-07-21}
