@@ -22,6 +22,8 @@ The workflow uses EDGAR full-text hit counts, 8-K Item 2.02 filings, and Yahoo F
 
 The broad report also compares 1.25× growth and one-month persistence separately against the original rule. Event matching uses the same ticker and earnings filing, so advancing an existing signal is tracked separately from finding a new event. This is an exploratory comparison on the existing sample.
 
+The broad report tests two versus three consecutive qualifying months at 1.25× and 1.50×. Each monthly ratio already uses three months of filings, so the windows overlap. At the 1.25× floor it also bins each first alert into one of six growth tiers, using the lowest ratio in its qualifying streak. The artifact includes `growth_tiers.csv` for event-level review.
+
 A signal fires after the trailing three completed months have at least 1.5× the hits from the same months a year earlier for two months in a row, subject to minimum counts. Each episode triggers once. For a rare-signal strategy, examine how many signals had positive stock returns and beat SPY, how many companies produced those signals, and how the signals compare with the same stocks' other months. EDGAR hits can include duplicate filings and self-mentions, and the filings are only a proxy for release dates.
 
 ## Run locally

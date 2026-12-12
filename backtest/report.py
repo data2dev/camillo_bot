@@ -1,4 +1,5 @@
 import csv
+from bisect import bisect_right
 from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
@@ -179,6 +180,60 @@ def sensitivity_report(output, periods, outcomes, sensitivity_outcomes):
     return [*lines, ""]
 
 
+def growth_tier_report(output, periods, config, sensitivity_outcomes):
+    thresholds = config["thresholds"]
+    two_month_rule, three_month_rule = config["rules"]
+    tiers = defaultdict(list)
+    for rule in config["rules"]:
+        for row in sensitivity_outcomes[rule]:
+            if row.signal:
+                tier = thresholds[bisect_right(thresholds, row.signal.sustained_ratio) - 1]
+                tiers[rule, row.period, tier].append(row)
+    lines = [
+        "## Sustained growth tiers", "",
+        "Each alert goes into one tier at its first trigger, using the lowest ratio in "
+        "its qualifying streak. Each tier extends up to the next threshold. "
+        "The 1.50× tier includes all higher ratios. A win makes money and beats SPY.", "",
+        "| Period | Screen | Tier | Signals | Wins/scored | Mean excess return |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for period in periods:
+        for rule in config["rules"]:
+            for tier in thresholds:
+                rows = tiers[rule, period, tier]
+                scored = [row.excess_return for row in rows if row.status == "scored"]
+                average = format_percent(mean(scored) if scored else None)
+                lines.append(f"| {period} | {rule} | {tier:.2f}× | {win_summary(rows)} | {average} |")
+    write_csv(
+        output / "growth_tiers.csv",
+        ("rule", "period", "tier", "ticker", "signal_date", "sustained_ratio",
+         "earnings", "status", "stock_return", "excess_return"),
+        (
+            (rule, period, tier, row.ticker, row.anchor, row.signal.sustained_ratio,
+             row.earnings, row.status, row.stock_return, row.excess_return)
+            for (rule, period, tier), rows in tiers.items() for row in rows
+        ),
+    )
+
+    two_month = first_signals_by_earnings(sensitivity_outcomes[two_month_rule])
+    three_month = first_signals_by_earnings(sensitivity_outcomes[three_month_rule])
+    lines += [
+        "", "## Waiting for a third month", "",
+        "Compare the first alert for each ticker and earnings filing at 1.25×. "
+        "Shared events are grouped by the two-month signal date.", "",
+        "| Period | Two-month events | Also flagged at three months | "
+        "Median extra wait (days) | Three-month-only events |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for period in periods:
+        events = {key: row for key, row in two_month.items() if row.period == period}
+        waits = [(three_month[key].anchor - row.anchor).days for key, row in events.items() if key in three_month]
+        three_only = sum(row.period == period and key not in two_month for key, row in three_month.items())
+        extra = f"{median(waits):.0f}" if waits else "—"
+        lines.append(f"| {period} | {len(events)} | {len(waits)} | {extra} | {three_only} |")
+    return [*lines, ""]
+
+
 def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by_ratio, sensitivity_outcomes):
     output.mkdir(parents=True, exist_ok=True)
     stage = "Partial run" if errors else "Completed run"
@@ -217,6 +272,8 @@ def write_report(output, settings, cases, outcomes, errors, sources, outcomes_by
         lines += ["", *walk_forward_report(output, settings, outcomes_by_ratio)]
     if sensitivity_outcomes:
         lines += ["", *sensitivity_report(output, periods, outcomes, sensitivity_outcomes)]
+    if "growth_tiers" in settings:
+        lines += ["", *growth_tier_report(output, periods, settings["growth_tiers"], sensitivity_outcomes)]
     lines += [
         "", "## Signals by case", "",
         "| Ticker | First signal | Signals | Scored | Mean lead (calendar days) |",

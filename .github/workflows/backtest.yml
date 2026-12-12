@@ -72,11 +72,17 @@ jobs:
         run: |
           if [ -f data/backtest/sec/report.md ]; then
             cat data/backtest/sec/report.md >> "$GITHUB_STEP_SUMMARY"
-            report=$(cat data/backtest/sec/report.md)
-            report=${report//%/%25}
-            report=${report//$'\r'/%0D}
-            report=${report//$'\n'/%0A}
-            printf '::notice title=SEC backtest report::%s\n' "$report"
+            python - <<'PY'
+          from pathlib import Path
+
+          report = Path("data/backtest/sec/report.md").read_text(encoding="utf-8")
+          for index, section in enumerate(report.split("\n## ")):
+              heading, _, _ = section.partition("\n")
+              label = heading.removeprefix("# ")
+              body = ("## " if index else "") + section
+              body = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=SEC backtest report - {label}::{body}")
+          PY
           fi
       - name: Upload report and inputs
         if: always()

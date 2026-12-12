@@ -38,6 +38,13 @@ class SecBacktestTest(unittest.TestCase):
         signals = list(detect(self.counts, self.settings))
         self.assertEqual([signal.available for signal in signals], [date(2025, 1, 1)])
         self.assertEqual((signals[0].current, signals[0].prior), (23, 9))
+        self.assertAlmostEqual(signals[0].sustained_ratio, 16 / 9)
+
+    def test_third_month_delays_first_trigger_and_keeps_the_weakest_ratio(self):
+        signals = list(detect(self.counts, {**self.settings, "persistence_months": 3}))
+        self.assertEqual([signal.available for signal in signals], [date(2025, 2, 1)])
+        self.assertAlmostEqual(signals[0].sustained_ratio, 16 / 9)
+        self.assertAlmostEqual(signals[0].ratio, 30 / 9)
 
     def test_evaluates_with_matching_benchmark_dates_and_no_same_day_entry(self):
         earnings = date(2025, 1, 6)
