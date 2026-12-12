@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+from backtest.entry_timing import compare_entries
 from backtest.report import sensitivity_report, signal_quality, write_csv
 from backtest.sec import Outcome, evaluate
 from backtest.walk_forward import annual_decisions
@@ -288,4 +289,3 @@ class EdgarTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-from backtest.entry_timing import compare_entries
