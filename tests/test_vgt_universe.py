@@ -10,7 +10,8 @@ class VgtUniverseTest(unittest.TestCase):
         xml = """
         <edgarSubmission xmlns="urn:example">
           <formData>
-            <genInfo><seriesId>S123</seriesId><repPdEnd>2024-11-30</repPdEnd></genInfo>
+            <genInfo><seriesId>S123</seriesId><repPdEnd>2025-08-31</repPdEnd>
+              <repPdDate>2024-11-30</repPdDate></genInfo>
             <invstOrSecs>
               <invstOrSec><name>EXAMPLE CORP</name><title>Common stock</title><cusip>123456789</cusip>
                 <identifiers><ticker value="EX"/></identifiers><valUSD>1234</valUSD><assetCat>EC</assetCat>

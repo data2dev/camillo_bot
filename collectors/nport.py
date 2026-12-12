@@ -25,7 +25,7 @@ def portfolio_xml(document, series):
     info = root.find(".//genInfo")
     if info is None or info.findtext("seriesId") != series:
         return None
-    report_date = date.fromisoformat(info.findtext("repPdEnd"))
+    report_date = date.fromisoformat(info.findtext("repPdDate") or info.findtext("repPdEnd"))
     holdings = []
     for item in root.findall(".//invstOrSec"):
         if item.findtext("assetCat") != "EC":
@@ -71,7 +71,10 @@ def fund_portfolios(client, ticker, start, end):
         report_date, holdings = result
         filed_date = date.fromisoformat(filed)
         if report_date > filed_date or len(holdings) < 150:
-            raise ValueError(f"Unexpected {ticker} holdings coverage in {accession}")
+            raise ValueError(
+                f"Unexpected {ticker} holdings in {accession}: {len(holdings)} equities, "
+                f"portfolio date {report_date}, filed {filed_date}"
+            )
         if reported:
             found.add(reported)
         portfolios.append((filed_date, report_date, accession, url, holdings))
