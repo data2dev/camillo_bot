@@ -39,9 +39,10 @@ def prepare(config, output: Path, shards: int, overrides):
     membership = csv_url(f"{ARCHIVE}{revision}/{ARCHIVE_FILE}")
     members_by_date = {date.fromisoformat(row["date"]): row["tickers"] for row in membership}
     change_days = sorted(members_by_date)
-    sources = [(item["date"], csv_url(
-        f"{DATAHUB}{item['revision']}/data/constituents.csv",
-    )) for item in config["metadata"]]
+    sources = []
+    for item in config["metadata"]:
+        base, filename = (ARCHIVE, "sp500.csv") if item.get("archive") else (DATAHUB, "data/constituents.csv")
+        sources.append((item["date"], csv_url(f"{base}{item['revision']}/{filename}")))
     sources.append((date(2026, 9, 7), csv_url(f"{ARCHIVE}{revision}/sp500.csv")))
     metadata = defaultdict(list)
     for observed, rows in sources:
