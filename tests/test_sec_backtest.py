@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from backtest.report import sensitivity_report, signal_quality, write_csv
 from backtest.sec import Outcome, evaluate
 from backtest.walk_forward import annual_decisions
+from collectors.prices import snapshot_close
 from collectors.sec import COMPANY_FACTS, Edgar, SEARCH, SUBMISSIONS
 from signals.trends import detect, months
 from utils.config import load_section
@@ -161,6 +162,19 @@ class SecBacktestTest(unittest.TestCase):
             self.assertEqual(baseline["group"], "baseline")
             report = (output / "report.md").read_text(encoding="utf-8")
             self.assertIn("| holdout | SEC signals | 1 | 1 | 1 | +15.00% |", report)
+
+
+class MarketCapTest(unittest.TestCase):
+    def test_snapshot_restores_the_quote_before_a_later_stock_split(self):
+        import pandas as pd
+
+        frame = pd.DataFrame(
+            {"Close": [50.0, 51.0], "Stock Splits": [0.0, 2.0]},
+            index=pd.to_datetime(["2024-12-31", "2025-01-02"]),
+        )
+        with patch("collectors.prices.price_history", return_value=frame):
+            value = snapshot_close("EXAMPLE", date(2024, 10, 1), date(2024, 12, 31), Path("."))
+        self.assertEqual(value, 100.0)
 
 
 class EdgarTest(unittest.TestCase):

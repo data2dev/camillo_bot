@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from math import isfinite
+from math import isfinite, prod
 from pathlib import Path
 
 
@@ -34,9 +34,15 @@ def snapshot_close(ticker: str, shares_date: date, snapshot: date, cache: Path) 
     frame = price_history(ticker, shares_date, date.today(), cache, adjusted=False)
     if frame.empty or "Stock Splits" not in frame:
         raise ValueError(f"No historical closing price and split data for {ticker}")
-    if frame["Stock Splits"].ne(0).any():
-        raise ValueError(f"A stock split prevents using the simple market-cap estimate for {ticker}")
+    split_events = {
+        index.date(): float(ratio) for index, ratio in frame["Stock Splits"].items() if ratio
+    }
+    if any(day <= snapshot for day in split_events):
+        raise ValueError(f"A stock split between the shares date and snapshot prevents estimating {ticker}")
+    # Yahoo's unadjusted Close still reflects subsequent stock splits. Restore
+    # the price per share that was quoted at the snapshot.
+    later_split_factor = prod(split_events.values())
     for index, value in frame["Close"].items():
         if index.date() == snapshot and isfinite(value) and value > 0:
-            return float(value)
+            return float(value) * later_split_factor
     raise ValueError(f"No valid closing price on {snapshot} for {ticker}")
