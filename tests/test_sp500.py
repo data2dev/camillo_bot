@@ -13,6 +13,20 @@ from signals.trends import Signal
 
 
 class Sp500Test(unittest.TestCase):
+    def test_one_day_exit_is_anchored_to_report_date_even_if_the_filing_is_later(self):
+        signal = Signal(date(2025, 1, 1), 18, 10, 1.5)
+        entry, report, exit_day, filing = (date(2025, 1, day) for day in (3, 6, 7, 8))
+        sessions = [entry, report, exit_day, filing, date(2025, 1, 9)]
+        prices = {entry: 100, report: 101, exit_day: 102}
+        member = {"ticker": "A", "cik": "1", "company": "A", "sector": "Tech", "term": "A", "market_cap": None}
+        trade = late_trade(
+            member, signal, [filing], {filing: report}, prices, dict.fromkeys(sessions, 100), sessions,
+            {"max_days_to_earnings": 183, "post_earnings_sessions": 1, "exit_after_report_date": True},
+        )
+        self.assertEqual((trade["entry_date"], trade["exit_date"]), (entry, exit_day))
+        self.assertEqual(trade["exit_rule"], "first_session_after_report")
+        self.assertAlmostEqual(trade["stock_return"], 0.02)
+
     def test_reused_counts_require_only_the_missing_month(self):
         january, february = date(2025, 1, 1), date(2025, 2, 1)
 

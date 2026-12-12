@@ -4,7 +4,7 @@ from pathlib import Path
 from statistics import mean, median
 
 from backtest.report import format_percent, write_csv
-from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS
+from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, exit_rule_name
 
 SUMMARY_FIELDS = (
     "group", "value", "member_months", "eligible_months", "scanned_eligible_months", "signals",
@@ -90,6 +90,12 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         coverage.extend(read_csv(directory / "coverage.csv"))
         trades.extend(read_csv(directory / "trades.csv"))
         counts.extend(read_csv(directory / "counts.csv"))
+    expected_exit = exit_rule_name(config)
+    if any(
+        row["status"] == "scored" and row.get("exit_rule", "fifth_session_after_filing") != expected_exit
+        for row in trades
+    ):
+        raise ValueError("Saved trades use a different exit rule. Run the scan again, reusing the saved counts.")
     key = lambda row: (row["ticker"], row["cik"], row["month"])
     seen = {key(row) for row in coverage}
     if len(seen) != len(coverage):
@@ -121,11 +127,15 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
     trade_status = Counter(row["status"] for row in trades)
     index_name = config.get("index_name", "S&P 500")
     no_cap_floor = "cap_floor" in config and config["cap_floor"] is None
+    exit_rule = (
+        "the first trading session after the report date"
+        if config.get("exit_after_report_date") else "the fifth session after the filing"
+    )
     lines = [
         f"# {index_name} SEC backtest", "",
         f"**{stage}.** Signal dates from {config['evaluation_start']} through {config['evaluation_end']}.",
         "Buy at the close of the session before the 8-K report date and sell at the close of "
-        "the fifth session after the filing. Use RSP as the benchmark. A win gains money and beats RSP.", "",
+        f"{exit_rule}. Use RSP as the benchmark. A win gains money and beats RSP.", "",
         f"- Historical issuer-months: {len(coverage):,}. Missing shard results: {len(missing):,}.",
         f"- Known eligible issuer-months: {eligible:,}. SEC coverage: {scanned:,}/{eligible:,}.",
         f"- Known eligible signals: {signals:,}. Scored trades: {scored:,}. Wins: {wins:,}.",

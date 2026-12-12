@@ -15,7 +15,7 @@ COVERAGE_FIELDS = (
 )
 TRADE_FIELDS = (
     "ticker", "cik", "company", "sector", "term", "market_cap", "signal_date",
-    "sustained_growth_ratio", "filing_date", "report_date", "entry_rule", "entry_date", "exit_date",
+    "sustained_growth_ratio", "filing_date", "report_date", "entry_rule", "exit_rule", "entry_date", "exit_date",
     "holding_sessions", "entry_price", "exit_price", "stock_return", "benchmark_return",
     "excess_return", "win", "max_drawdown", "drawdown_peak_date", "drawdown_trough_date",
     "drawdown_status", "status",
@@ -105,11 +105,16 @@ def trade_drawdown(prices, sessions):
     return worst, worst_peak, trough
 
 
+def exit_rule_name(settings):
+    return "first_session_after_report" if settings.get("exit_after_report_date") else "fifth_session_after_filing"
+
+
 def late_trade(member, signal, filings, reports, prices, benchmark, sessions, settings):
     row = {key: member[key] for key in ("ticker", "cik", "company", "sector", "term")}
     row.update(
         market_cap=member["market_cap"], signal_date=signal.available,
         sustained_growth_ratio=signal.sustained_ratio, entry_rule="before_earnings",
+        exit_rule=exit_rule_name(settings),
     )
     filing_index = bisect_right(filings, signal.available)
     if (
@@ -123,7 +128,8 @@ def late_trade(member, signal, filings, reports, prices, benchmark, sessions, se
     if reported is None or reported > filing:
         return {**row, "status": "no_usable_report_date"}
     entry_index = bisect_left(sessions, reported) - 1
-    exit_index = bisect_right(sessions, filing) + settings["post_earnings_sessions"] - 1
+    exit_reference = reported if settings.get("exit_after_report_date") else filing
+    exit_index = bisect_right(sessions, exit_reference) + settings["post_earnings_sessions"] - 1
     if entry_index < 0 or sessions[entry_index] <= signal.available:
         return {**row, "status": "signal_unavailable_at_entry"}
     entry = sessions[entry_index]

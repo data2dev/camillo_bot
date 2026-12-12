@@ -168,11 +168,11 @@ jobs:
           name: ${{ inputs.cohort }}-universe
           path: data/backtest/sp500/input
       - uses: actions/download-artifact@v6
-        if: inputs.cohort == 'nasdaq100' && inputs.reuse_sp500_counts_run != ''
+        if: inputs.cohort == 'nasdaq100' && (inputs.resume_run != '' || inputs.reuse_sp500_counts_run != '')
         with:
-          name: sp500-backtest
+          name: ${{ inputs.resume_run != '' && 'nasdaq100-backtest' || 'sp500-backtest' }}
           path: data/backtest/sp500/previous
-          run-id: ${{ inputs.reuse_sp500_counts_run }}
+          run-id: ${{ inputs.resume_run || inputs.reuse_sp500_counts_run }}
           github-token: ${{ github.token }}
       - uses: actions/cache@v5
         with:

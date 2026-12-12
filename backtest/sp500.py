@@ -147,6 +147,9 @@ def main():
         settings = load_section(args.config / "settings.yaml", "sec")
         settings.update(load_section(args.config / "settings.yaml", "sec_large"))
         settings.update({key: config[key] for key in ("evaluation_start", "evaluation_end", "as_of")})
+        settings.update({
+            key: config[key] for key in ("post_earnings_sessions", "exit_after_report_date") if key in config
+        })
         execute_shard(args, config, settings)
     else:
         expected = [row for row in read_csv(args.universe) if not args.pilot or row["ticker"] in PILOTS[args.index]]
