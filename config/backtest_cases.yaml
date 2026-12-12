@@ -2,6 +2,22 @@ sec:
   - {ticker: MDB, cik: '0001441816', term: MongoDB}
   - {ticker: DDOG, cik: '0001561550', term: Datadog}
   - {ticker: ESTC, cik: '0001707753', term: Elasticsearch}
+sec_expanded:
+  - {ticker: ASAN, cik: '0001477720', term: Asana}
+  - {ticker: CRWD, cik: '0001535527', term: CrowdStrike}
+  - {ticker: DOCN, cik: '0001582961', term: DigitalOcean}
+  - {ticker: DT, cik: '0001773383', term: Dynatrace}
+  - {ticker: FSLY, cik: '0001517413', term: Fastly}
+  - {ticker: GTLB, cik: '0001653482', term: GitLab}
+  - {ticker: HUBS, cik: '0001404655', term: HubSpot}
+  - {ticker: NET, cik: '0001477333', term: Cloudflare}
+  - {ticker: NOW, cik: '0001373715', term: ServiceNow}
+  - {ticker: OKTA, cik: '0001660134', term: Okta}
+  - {ticker: PD, cik: '0001568100', term: PagerDuty}
+  - {ticker: QLYS, cik: '0001107843', term: Qualys}
+  - {ticker: SNOW, cik: '0001640147', term: Snowflake}
+  - {ticker: TWLO, cik: '0001447669', term: Twilio}
+  - {ticker: ZS, cik: '0001713683', term: Zscaler}
 youtube:
   - {name: Medicube, ticker: 278470.KS, expected: alert}
   - {name: Labubu, ticker: 9992.HK, expected: alert}

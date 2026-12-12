@@ -1,6 +1,9 @@
 import csv
+from collections import defaultdict
 from pathlib import Path
 from statistics import mean
+
+from backtest.sec import evaluation_periods
 
 
 def write_csv(path: Path, fields, rows):
@@ -22,27 +25,61 @@ def summary(rows):
     return f"{len(rows)} | {len(scored)} | {positive} | {average}"
 
 
+def signal_quality(rows):
+    baselines = defaultdict(list)
+    signals = []
+    for row in rows:
+        if row.excess_return is None:
+            continue
+        if row.signal:
+            signals.append(row)
+        else:
+            baselines[row.ticker].append(row.excess_return)
+    ticker_baselines = {ticker: mean(returns) for ticker, returns in baselines.items()}
+    matched = [
+        row.excess_return - ticker_baselines[row.ticker]
+        for row in signals if row.ticker in ticker_baselines
+    ]
+    return (
+        len({row.ticker for row in signals}),
+        f"{sum(row.stock_return > 0 for row in signals)}/{len(signals)}" if signals else "—",
+        f"{sum(row.excess_return > 0 for row in signals)}/{len(signals)}" if signals else "—",
+        len(matched),
+        format_percent(mean(matched) if matched else None),
+    )
+
+
 def write_report(output, settings, cases, outcomes, errors, sources):
     output.mkdir(parents=True, exist_ok=True)
     stage = "Partial run" if errors else "Completed run"
+    periods = evaluation_periods(settings)
+    period_dates = ", ".join(f"{label} from {day}" for label, day in periods.items())
     lines = [
         "# SEC mention backtest", "",
         f"**{stage}.** Inputs: {sources}. Data cutoff: {settings['as_of']}.", "",
-        f"Evaluation: {settings['evaluation_start']} through {settings['evaluation_end']}. "
-        f"Holdout begins {settings['holdout_start']}. "
-        "Calibration trades that would exit in the holdout are excluded from returns. "
-        "The cases were selected retrospectively.", "",
+        f"Evaluation: {period_dates}, through {settings['evaluation_end']}. "
+        "Trades that exit in a later period are excluded from returns. "
+        f"Cohort size: {len(cases)}. The cases were selected retrospectively.", "",
         "## Results", "",
         "| Period | Group | Observations | Scored | Positive excess returns | Mean excess return |",
         "|---|---|---:|---:|---:|---:|",
     ]
-    for period in ("calibration", "holdout"):
+    by_period = {
+        period: [row for row in outcomes if row.period == period] for period in periods
+    }
+    for period, period_rows in by_period.items():
         for is_signal, label in ((True, "SEC signals"), (False, "Other months (baseline)")):
-            rows = [
-                row for row in outcomes
-                if row.period == period and (row.signal is not None) == is_signal
-            ]
+            rows = [row for row in period_rows if (row.signal is not None) == is_signal]
             lines.append(f"| {period} | {label} | {summary(rows)} |")
+    lines += [
+        "", "## Signal quality", "",
+        "| Period | Tickers with scored signals | Positive stock returns | Beat benchmark | "
+        "Signals with same-ticker baseline | Mean lift over same-ticker baseline |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for period, period_rows in by_period.items():
+        quality = " | ".join(str(value) for value in signal_quality(period_rows))
+        lines.append(f"| {period} | {quality} |")
     lines += [
         "", "## Signals by case", "",
         "| Ticker | First signal | Signals | Scored | Mean lead (calendar days) |",
@@ -69,8 +106,8 @@ def write_report(output, settings, cases, outcomes, errors, sources):
         f"The filing must be within {settings['max_days_to_earnings']} days and follow entry. "
         f"Excess return subtracts the {settings['benchmark']} return over the same window. "
         "Returns exclude trading costs.", "",
-        "Use the holdout rows to check whether signals beat both the benchmark and "
-        "other months for these companies. A small selected sample and overlapping "
+        "Same-ticker lift subtracts the mean benchmark-adjusted return in other months "
+        "for the same stock and period from each scored signal. A small selected sample and overlapping "
         "return windows limit that comparison. Missing outcomes are excluded from means. "
         "EDGAR hits can include duplicate filings, attachments, and self-mentions. "
         "Today's index can differ from what was searchable historically. Filing dates "

@@ -5,7 +5,8 @@
 - [x] Document the project and create the Python, configuration, and GitHub Actions structure.
 - [x] Implement monthly EDGAR collection, year-over-year persistence, earnings filing dates, and adjusted-return comparisons.
 - [x] Validate the report with a replay that exercises a signal, the entry and exit dates, the benchmark, and a baseline month.
-- [ ] Run the manual workflow with live data. Review missing coverage, concentration across tickers, lead time, and whether holdout signal returns beat both SPY and the same stocks’ other months.
+- [x] Run the original cohort with live data. One 2025 holdout signal beat SPY, and both signals across the full run came from ESTC. The result remains inconclusive.
+- [ ] Run the 15-company expansion with the signal rule fixed. Review the 2025 replication and first-half 2026 holdout separately for win rate, lead time, concentration, and returns against SPY and the same stocks’ other months.
 - [ ] Investigate ambiguous company mentions and verify release dates for any candidate signals before interpreting lead time. Treat a sparse holdout as inconclusive.
 
 ## 2. YouTube backtest

@@ -25,8 +25,11 @@ class Edgar:
             raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
         return int(total["value"])
 
-    def earnings_dates(self, cik: str, start: date, end: date) -> set[date]:
-        filings = self.client.get(f"{SUBMISSIONS}CIK{int(cik):010d}.json", max_age=86400)["filings"]
+    def earnings_dates(self, cik: str, ticker: str, start: date, end: date) -> set[date]:
+        submission = self.client.get(f"{SUBMISSIONS}CIK{int(cik):010d}.json", max_age=86400)
+        if ticker not in submission["tickers"]:
+            raise ValueError(f"EDGAR submissions for CIK {cik} do not list ticker {ticker}")
+        filings = submission["filings"]
         tables = [filings["recent"]]
         for archive in filings["files"]:
             if date.fromisoformat(archive["filingTo"]) < start:
