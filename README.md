@@ -43,3 +43,17 @@ python -m backtest.run_backtest sec --cohort expanded \
 Use `--cohort original` when replaying the original three-company artifact.
 
 The SEC cache and generated reports are local files. Keep live credentials in GitHub Actions secrets or your local environment. See [ROADMAP.md](ROADMAP.md) for the YouTube backtest and later monitoring work.
+
+## YouTube demand-signal backtest
+
+The first study tests historical demand language for Medicube, Labubu, and Barbie, with Dubai chocolate as the issuer-materiality control and three comparison products. Product names, video queries, and cutoffs are fixed in [backtest_cases.yaml](config/backtest_cases.yaml). Barbie uses its July 21, 2023 release day as the cutoff. The other product trials use July 1, 2025 as an exploratory calendar cutoff.
+
+In **Actions → SEC backtest**, select `cohort=youtube`. Live collection uses the `YOUTUBE_API_KEY` repository Actions secret for a Google Cloud project with YouTube Data API v3 enabled. The workflow stores the selected video IDs before fetching any comments. To replay a collection run, set `youtube_replay_run` to its run ID. Local replay uses the downloaded `youtube-backtest` folder:
+
+```bash
+python -m backtest.youtube --replay /path/to/youtube-backtest
+```
+
+The panel uses up to five relevant videos from different channels, all published before the first observation week. The same videos supply six baseline weeks and six review weeks. The scanner counts distinct authors each week and flags explicit purchase intent and attendance plans tied to the named product in the same sentence. It records scarcity and bearish language separately. An alert requires demand share to reach twice the baseline in two consecutive weeks, with minimum author and channel counts fixed in [settings.yaml](config/settings.yaml).
+
+The artifact includes the protocol, video IDs, timestamped top-level comments, retrieval coverage, weekly measures, and case results. Unavailable videos, disabled comments, and histories cut short by pagination remain visible in coverage. The scoring panel uses fully retrieved histories and excludes edited text. The historical search and comment data reflect content that still survives, and the language rules cover English phrases. The report evaluates signal timing and issuer linkage against the case labels. Stock returns and the issuer's financial exposure require a separate study.
