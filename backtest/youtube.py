@@ -141,7 +141,7 @@ def case_weeks(case, starts, data):
 
 def score(output, protocol, data):
     settings = protocol["settings"]
-    summary, weekly = [], []
+    summary, weekly, sample_sizes = [], [], []
     notes = [
         "# YouTube demand-signal backtest", "",
         "A fixed video panel was selected by upload date before the observation window. This replay "
@@ -157,6 +157,12 @@ def score(output, protocol, data):
         starts = windows(deadline_of(case), settings)
         weeks, selected, completed, channels, exclusions = case_weeks(case, starts, data)
         status, alert, rate, qualified = evaluate(weeks, starts, settings, case["issuer_link"], channels)
+        split = settings["baseline_weeks"]
+        baseline_authors = sum(len(week.authors) for week in weeks[:split])
+        baseline_demand = sum(len(week.demand) for week in weeks[:split])
+        review_authors = sum(len(week.authors) for week in weeks[split:])
+        review_demand = sum(len(week.demand) for week in weeks[split:])
+        sample_sizes.append((case["name"], baseline_authors, baseline_demand, review_authors, review_demand))
         alert_date = alert.date().isoformat() if alert else ""
         if case["expected"] != "comparison" and not status.startswith("insufficient"):
             observed += 1
@@ -166,6 +172,7 @@ def score(output, protocol, data):
             case["id"], case.get("ticker"), case["deadline"], case["expected"], case["issuer_link"],
             status, alert_date, selected, completed, channels, rate, exclusions["edited"],
             exclusions["duplicate_text"], exclusions["unattributed_or_empty"], exclusions["out_of_window"],
+            baseline_authors, baseline_demand, review_authors, review_demand,
         ))
         for index, (week, start, over) in enumerate(zip(weeks, starts, qualified, strict=True)):
             weekly.append((
@@ -179,13 +186,24 @@ def score(output, protocol, data):
         "case_id", "ticker", "deadline_utc", "expected", "issuer_link", "result", "trigger_utc",
         "selected_videos", "complete_videos", "complete_channels", "baseline_demand_share",
         "edited_excluded", "duplicate_text_excluded", "unattributed_or_empty_excluded", "out_of_window_excluded",
+        "baseline_author_weeks", "baseline_demand_author_weeks", "review_author_weeks", "review_demand_author_weeks",
     ), summary)
     write_csv(output / "weekly.csv", (
         "case_id", "week_start", "week_end_exclusive", "phase", "unique_authors", "demand_authors",
         "demand_channels", "purchase_authors", "scarcity_authors", "event_authors", "bearish_authors", "qualified",
     ), weekly)
 
-    notes += ["", "## Source coverage", ""]
+    notes += [
+        "", "## Evidence counts", "",
+        "Each author counts once per week. The baseline requires at least "
+        f"{settings['min_baseline_author_weeks']} author-weeks and "
+        f"{settings['min_baseline_demand_author_weeks']} demand-author-weeks.", "",
+        "| Case | Baseline author-weeks | Baseline demand | Review author-weeks | Review demand |",
+        "|---|---:|---:|---:|---:|",
+        *(f"| {name} | {base} | {base_demand} | {review} | {review_demand} |"
+          for name, base, base_demand, review, review_demand in sample_sizes),
+        "", "## Source coverage", "",
+    ]
     by_case = defaultdict(Counter)
     for row in data["coverage"]:
         by_case[row["case_id"]][row["status"]] += 1
@@ -205,8 +223,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("data/backtest/youtube"))
     parser.add_argument("--replay", type=Path, help="Directory containing a saved YouTube study")
+    parser.add_argument("--panel-size", type=int, choices=range(1, 21), help="Maximum videos per case during collection")
     parser.add_argument("--cache", type=Path, default=Path(".cache/youtube"))
     args = parser.parse_args()
+    if args.replay and args.panel_size:
+        parser.error("A replay uses the panel frozen in the saved study")
     args.output.mkdir(parents=True, exist_ok=True)
     if args.replay:
         protocol = json.loads((args.replay / "protocol.json").read_text(encoding="utf-8"))
@@ -223,6 +244,8 @@ def main():
             "cases": [{**case, "deadline": str(case["deadline"])} for case in cases],
             "settings": load_section(Path("config/settings.yaml"), "youtube"),
         }
+        if args.panel_size:
+            protocol["settings"]["videos_per_case"] = args.panel_size
         (args.output / "protocol.json").write_text(json.dumps(protocol, indent=2), encoding="utf-8")
         data = collect(YouTube(key, args.cache), protocol, args.output)
     return 0 if score(args.output, protocol, data) else 1

@@ -15,6 +15,10 @@ on:
         description: Optional earlier YouTube run ID for replaying its saved inputs
         required: false
         type: string
+      youtube_panel_size:
+        description: Optional maximum videos per case for live collection
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -83,6 +87,7 @@ jobs:
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           REPLAY_RUN: ${{ inputs.youtube_replay_run }}
+          PANEL_SIZE: ${{ inputs.youtube_panel_size }}
         run: |
           options=()
           if [ -n "$REPLAY_RUN" ]; then
@@ -90,6 +95,8 @@ jobs:
           elif [ -z "$YOUTUBE_API_KEY" ]; then
             echo '::error title=YouTube data unavailable::Set YOUTUBE_API_KEY in the repository Actions secrets.'
             exit 1
+          elif [ -n "$PANEL_SIZE" ]; then
+            options+=(--panel-size "$PANEL_SIZE")
           fi
           python -m backtest.youtube "${options[@]}"
       - name: Publish YouTube results
