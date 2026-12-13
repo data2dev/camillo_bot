@@ -19,7 +19,63 @@ sec_expanded:
   - {ticker: TWLO, cik: '0001447669', term: Twilio}
   - {ticker: ZS, cik: '0001713683', term: Zscaler}
 youtube:
-  - {name: Medicube, ticker: 278470.KS, expected: alert}
-  - {name: Labubu, ticker: 9992.HK, expected: alert}
-  - {name: Dubai chocolate, ticker: LISN.SW, expected: reject}
-  - {name: Barbie, ticker: MAT, expected: alert, deadline: 2023-07-21}
+  - id: medicube
+    name: Medicube
+    ticker: 278470.KS
+    expected: alert
+    deadline: 2025-07-01
+    query: Medicube Booster Pro
+    video_terms: [medicube, booster pro]
+    comment_terms: [medicube, booster pro]
+    issuer_link: candidate
+  - id: labubu
+    name: Labubu
+    ticker: 9992.HK
+    expected: alert
+    deadline: 2025-07-01
+    query: Labubu Pop Mart
+    video_terms: [labubu]
+    comment_terms: [labubu, labubus]
+    issuer_link: candidate
+  - id: dubai-chocolate
+    name: Dubai chocolate
+    ticker: LISN.SW
+    expected: reject
+    deadline: 2025-07-01
+    query: Dubai chocolate
+    video_terms: [dubai chocolate]
+    comment_terms: [dubai chocolate, dubai bar]
+    issuer_link: generic_product
+  - id: barbie
+    name: Barbie
+    ticker: MAT
+    expected: alert
+    deadline: 2023-07-21
+    query: Barbie movie trailer
+    video_terms: [barbie]
+    comment_terms: [barbie]
+    issuer_link: candidate
+  - id: nuface
+    name: NuFACE device comparison
+    expected: comparison
+    deadline: 2025-07-01
+    query: NuFACE Trinity
+    video_terms: [nuface, trinity]
+    comment_terms: [nuface, trinity]
+    issuer_link: comparison
+  - id: sonny-angel
+    name: Sonny Angel collectible comparison
+    expected: comparison
+    deadline: 2025-07-01
+    query: Sonny Angel unboxing
+    video_terms: [sonny angel]
+    comment_terms: [sonny angel, sonny angels]
+    issuer_link: comparison
+  - id: oppenheimer
+    name: Oppenheimer movie comparison
+    expected: comparison
+    deadline: 2023-07-21
+    query: Oppenheimer movie trailer
+    video_terms: [oppenheimer]
+    comment_terms: [oppenheimer]
+    issuer_link: comparison

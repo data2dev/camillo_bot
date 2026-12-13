@@ -12,9 +12,9 @@ LOG = logging.getLogger(__name__)
 
 
 class JsonClient:
-    def __init__(self, cache: Path, user_agent: str, interval: float = 0.25):
+    def __init__(self, cache: Path, user_agent: str, interval: float = 0.25, *, headers=None):
         self.cache = cache
-        self.user_agent = user_agent
+        self.headers = {"User-Agent": user_agent, **(headers or {})}
         self.interval = interval
         self.next_request = {}
 
@@ -27,7 +27,7 @@ class JsonClient:
             return json.loads(cached.read_text(encoding="utf-8"))
 
         host = urlsplit(url).hostname
-        request = Request(url, headers={"User-Agent": self.user_agent})
+        request = Request(url, headers=self.headers)
         for attempt in range(4):
             time.sleep(max(0, self.next_request.get(host, 0) - time.monotonic()))
             self.next_request[host] = time.monotonic() + self.interval

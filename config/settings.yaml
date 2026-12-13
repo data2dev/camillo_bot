@@ -18,3 +18,18 @@ sec_expanded:
   holdout_start: 2026-01-01
   evaluation_end: 2026-06-30
   as_of: 2026-12-11
+youtube:
+  baseline_weeks: 6
+  review_weeks: 6
+  video_lookback_days: 150
+  videos_per_case: 5
+  search_pages: 2
+  comment_pages_per_video: 75
+  min_complete_channels: 2
+  min_baseline_author_weeks: 60
+  min_baseline_demand_author_weeks: 3
+  min_weekly_authors: 20
+  min_weekly_demand_authors: 5
+  min_weekly_demand_channels: 2
+  min_lift: 2.0
+  persistence_weeks: 2
