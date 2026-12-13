@@ -89,6 +89,12 @@ gh workflow run backtest.yml --ref codex/sec-sector-regime \
 
 The `sp500_research-backtest` artifact adds `sector_regime_results.csv`, `sector_regime_trades.csv`, `early_top_ten.csv` and the FRED input snapshot to the usual coverage and trade CSVs. The report keeps unpriced signals and limited samples visible. Use the current window for discovery and reserve later data for validation before promoting a sector or supplier group to alerts.
 
+### Review the filings behind industrial alerts
+
+Run **SEC backtest** with `cohort=filing_audit` and `resume_run` set to a completed `sp500_research` run. Enable `sp500_pilot` for a sample of eight issuers. The audit uses one scored alert per issuer from the transfer period. It samples up to six distinct accessions from each of the two comparable periods that feed the signal's monthly checks, using available EDGAR search pages. Selection is deterministic and independent of trade returns.
+
+The `industrial-filing-audit` artifact includes exact-term excerpts linked to SEC documents, source issuer and filing dates, a return-free review sheet, a separate trade outcome file, and retrieval and search coverage. Language cues flag possible purchasing, delivery, adverse demand and routine disclosures. A reviewer should verify the counterparty, what actually happened, when the filing was public, and the scale of the event. For confidence in a live alert, prioritize independent evidence of a completed commercial action that matters to the target issuer, and count repeated disclosures about one action once. Compare outcomes only after reviewing the filing evidence and reserve later data for validation.
+
 ## Nasdaq-100 comparison
 
 Select `nasdaq100` in the same workflow to test January 2024–June 2026 signals at 1.50× for two consecutive months. Buy at the close of the trading session before the 8-K report date, sell at the close of the trading session after that date, and compare returns with RSP. The cohort uses historical Nasdaq-100 membership and the ten issuer exclusions in `config/nasdaq100.yaml` for each prior year-end. Market cap is reported where available. Membership is the size screen. The workflow checks all monthly snapshots against two pinned [historical](https://github.com/shardul0701/NQ100-Survivorship-bias-data-2004-2026) [archives](https://github.com/unliftedq/index-constitution).
