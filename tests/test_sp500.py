@@ -5,7 +5,7 @@ from pathlib import Path
 
 from backtest.report import write_csv
 from backtest.nasdaq_universe import membership_snapshots
-from backtest.sp500_report import cap_results, combine, deduplicate_trades
+from backtest.sp500_report import cap_results, combine, deduplicate_trades, read_csv, threshold_report
 from backtest.sp500_scan import (
     COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, mention_history, trade_drawdown,
 )
@@ -13,6 +13,29 @@ from signals.trends import Signal
 
 
 class Sp500Test(unittest.TestCase):
+    def test_size_based_thresholds_select_at_band_edges_and_deduplicate_across_arms(self):
+        trade = {
+            "ticker": "A", "cik": "1", "status": "scored", "stock_return": "0.05",
+            "excess_return": "0.01", "win": "1", "max_drawdown": "0",
+            "entry_date": "2025-01-30", "filing_date": "2025-01-31",
+        }
+        rows = [
+            {**trade, "signal_date": "2024-12-01", "market_cap": "1999999999", "threshold": "2.00"},
+            {**trade, "signal_date": "2025-01-01", "market_cap": "2000000000", "threshold": "1.75"},
+            {**trade, "signal_date": "2025-01-01", "market_cap": "2000000000", "threshold": "1.50"},
+            {**trade, "signal_date": "2025-01-01", "market_cap": "50000000000", "threshold": "1.25",
+             "ticker": "B", "cik": "2"},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            threshold_report(output, rows, ("2024", "2025"))
+            adaptive = read_csv(output / "size_policy_trades.csv")
+            self.assertEqual([row["status"] for row in adaptive], ["scored", "duplicate_earnings_trade", "scored"])
+            results = {(r["period"], r["market_cap_band"], r["rule"]): r for r in read_csv(output / "threshold_results.csv")}
+            self.assertEqual(results["All", "All verified caps", "Size-based"]["scored_trades"], "2")
+            self.assertEqual(results["All", "All verified caps", "Flat 1.50×"]["scored_trades"], "1")
+            self.assertEqual(results["All", "$2B to under $10B", "1.75×"]["scored_trades"], "1")
+
     def test_cap_breakdown_keeps_unknown_caps_separate_and_uses_inclusive_floors(self):
         base = {
             "signal_date": "2025-01-01", "status": "scored", "stock_return": "0.05",

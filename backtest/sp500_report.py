@@ -4,7 +4,9 @@ from pathlib import Path
 from statistics import mean, median
 
 from backtest.report import format_percent, write_csv
-from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, exit_rule_name
+from backtest.sp500_scan import (
+    COVERAGE_FIELDS, THRESHOLD_TRADE_FIELDS, TRADE_FIELDS, VGT_THRESHOLDS, exit_rule_name,
+)
 
 SUMMARY_FIELDS = (
     "group", "value", "member_months", "eligible_months", "scanned_eligible_months", "signals",
@@ -23,6 +25,7 @@ VGT_CAP_BANDS = (
     ("$10B to under $50B", 10_000_000_000, 50_000_000_000),
     ("$50B and up", 50_000_000_000, float("inf")),
 )
+CAP_POLICY_THRESHOLDS = (2.00, 1.75, 1.50, 1.25)
 
 
 def read_csv(path):
@@ -175,19 +178,73 @@ def cap_report(output, trades):
     return [*lines, ""]
 
 
-def combine(inputs: Path, output: Path, expected, config, pilot):
+def threshold_report(output, trades, years):
+    fields = (
+        "signals", "scored_trades", "wins", "mean_return", "median_return", "mean_excess_return",
+        "median_max_drawdown", "worst_max_drawdown",
+    )
+    fixed = {
+        ratio: list(deduplicate_trades(dict(row) for row in trades if float(row["threshold"]) == ratio))
+        for ratio in VGT_THRESHOLDS
+    }
+    adaptive = list(deduplicate_trades(
+        dict(row) for (_, low, high), ratio in zip(VGT_CAP_BANDS, CAP_POLICY_THRESHOLDS, strict=True)
+        for row in trades if float(row["threshold"]) == ratio and low <= float(row["market_cap"]) < high
+    ))
+    columns = ("period", "market_cap_band", "rule", *fields)
+    results = []
+
+    def add(period, band, rule, rows):
+        stats = dict(zip(SUMMARY_FIELDS[2:-1], summarize([], rows), strict=True))
+        results.append((period, band, rule, *(stats[field] for field in fields)))
+
+    for period in ("All", *years):
+        for label, rows in (("Flat 1.50×", fixed[1.50]), ("Size-based", adaptive)):
+            add(period, "All verified caps", label, [
+                row for row in rows if period == "All" or row["signal_date"].startswith(period)
+            ])
+    for label, low, high in VGT_CAP_BANDS:
+        for ratio, rows in fixed.items():
+            add("All", label, f"{ratio:.2f}×", [row for row in rows if low <= float(row["market_cap"]) < high])
+    write_csv(output / "threshold_results.csv", columns, results)
+    for filename, rows in (
+        ("threshold_trades.csv", [row for arm in fixed.values() for row in arm]),
+        ("size_policy_trades.csv", adaptive),
+    ):
+        write_csv(output / filename, THRESHOLD_TRADE_FIELDS, (
+            [row.get(field) for field in THRESHOLD_TRADE_FIELDS] for row in rows
+        ))
+    lines = [
+        "## Growth thresholds by market cap", "",
+        "Both policies require a preceding year-end cap estimate. The size-based rule uses 2.00× "
+        "below $2B, 1.75× from $2B to under $10B, 1.50× from $10B to under $50B, and "
+        "1.25× at $50B and up. Each threshold tracks its own two-month streak. "
+        "The year shown is the year of the signal. This is an exploratory replay.", "",
+        "| Period | Size | Rule | Signals | Wins / trades | Mean | Median | Mean vs. RSP | Median DD | Worst DD |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for period, band, rule, signals, scored, wins, *returns in results:
+        formatted = " | ".join(format_percent(value) for value in returns)
+        lines.append(f"| {period} | {band} | {rule} | {signals} | {wins}/{scored} | {formatted} |")
+    return [*lines, ""]
+
+
+def combine(inputs: Path, output: Path, expected, config, pilot, threshold_grid=False):
     output.mkdir(parents=True, exist_ok=True)
     coverage, trades, counts = [], [], []
+    grid = []
     for directory in (inputs, *sorted(inputs.iterdir())):
         if not directory.is_dir() or not (directory / "coverage.csv").exists():
             continue
         coverage.extend(read_csv(directory / "coverage.csv"))
         trades.extend(read_csv(directory / "trades.csv"))
         counts.extend(read_csv(directory / "counts.csv"))
+        if threshold_grid:
+            grid.extend(read_csv(directory / "threshold_trades.csv"))
     expected_exit = exit_rule_name(config)
     if any(
         row["status"] == "scored" and row.get("exit_rule", "fifth_session_after_filing") != expected_exit
-        for row in trades
+        for row in (*trades, *grid)
     ):
         raise ValueError("Saved trades use a different exit rule. Run the scan again, reusing the saved counts.")
     key = lambda row: (row["ticker"], row["cik"], row["month"])
@@ -195,6 +252,8 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
     if len(seen) != len(coverage):
         raise ValueError("Duplicate issuer-month coverage rows in shard output")
     missing = [row for row in expected if key(row) not in seen]
+    if threshold_grid and missing:
+        raise ValueError(f"Threshold grid is missing shard results for {len(missing)} issuer-months")
     if seen.difference(key(row) for row in expected):
         raise ValueError("Unexpected issuer-month coverage rows in shard output")
     for row in missing:
@@ -316,5 +375,7 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
     else:
         lines += ["Membership and sector/issuer metadata come from fja05680/sp500 and DataHub, "
                   "derived from Wikipedia.", ""]
+    if threshold_grid:
+        lines += threshold_report(output, grid, sorted({row["month"][:4] for row in expected}))
     (output / "report.md").write_text("\n".join(lines), encoding="utf-8")
     print(f"{stage}: {len(coverage)} issuer-months, {signals} known signals, {scored} priced")

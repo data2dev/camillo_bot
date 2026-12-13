@@ -13,7 +13,7 @@ import yaml
 from backtest.nasdaq_universe import prepare_nasdaq
 from backtest.report import write_csv
 from backtest.sp500_report import combine, read_csv
-from backtest.sp500_scan import COVERAGE_FIELDS, TRADE_FIELDS, scan_member
+from backtest.sp500_scan import COVERAGE_FIELDS, THRESHOLD_TRADE_FIELDS, TRADE_FIELDS, scan_member
 from backtest.sp500_universe import prepare
 from backtest.vgt_universe import prepare_vgt
 from collectors.prices import adjusted_closes
@@ -78,6 +78,7 @@ def execute_shard(args, config, settings):
             row["month"] = date.fromisoformat(row["month"])
             groups[row["ticker"], row["cik"], row["term"]].append(row)
     coverage, trades, counts = [], [], []
+    grid = [] if args.threshold_grid else None
     stopped = False
     for (ticker, cik, term), members in sorted(groups.items()):
         if stopped:
@@ -86,7 +87,7 @@ def execute_shard(args, config, settings):
         LOG.info("Shard %s: %s (%s)", args.shard, ticker, term)
         try:
             stock_coverage, stock_trades, history = scan_member(
-                members, config, settings, edgar, price_cache, benchmark, saved.get((cik, term)),
+                members, config, settings, edgar, price_cache, benchmark, saved.get((cik, term)), grid,
             )
         except HTTPError as error:
             detail = f"{error.url.split('/')[2]} returned HTTP {error.code}"
@@ -102,6 +103,8 @@ def execute_shard(args, config, settings):
             counts.extend((ticker, cik, term, month, count) for month, count in sorted(history.items()))
     write_records(args.output / "coverage.csv", COVERAGE_FIELDS, coverage)
     write_records(args.output / "trades.csv", TRADE_FIELDS, trades)
+    if grid is not None:
+        write_records(args.output / "threshold_trades.csv", THRESHOLD_TRADE_FIELDS, grid)
     write_csv(args.output / "counts.csv", ("ticker", "cik", "term", "month", "count"), counts)
     print(f"Shard {args.shard}: {len(groups)} ticker/issuer queries, {len(coverage)} company-months, {len(trades)} signals")
 
@@ -121,12 +124,16 @@ def main():
     scan.add_argument("--shard", type=int, required=True)
     scan.add_argument("--pilot", action="store_true")
     scan.add_argument("--reuse-counts", type=Path)
+    scan.add_argument("--threshold-grid", action="store_true")
     report = subparsers.add_parser("combine")
     report.add_argument("--universe", type=Path, required=True)
     report.add_argument("--inputs", type=Path, required=True)
     report.add_argument("--output", type=Path, required=True)
     report.add_argument("--pilot", action="store_true")
+    report.add_argument("--threshold-grid", action="store_true")
     args = parser.parse_args()
+    if getattr(args, "threshold_grid", False) and args.index != "vgt":
+        parser.error("--threshold-grid requires --index vgt")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with (args.config / "sp500.yaml").open(encoding="utf-8") as source:
         config = yaml.safe_load(source)
@@ -156,7 +163,7 @@ def main():
         execute_shard(args, config, settings)
     else:
         expected = [row for row in read_csv(args.universe) if not args.pilot or row["ticker"] in PILOTS[args.index]]
-        combine(args.inputs, args.output, expected, config, args.pilot)
+        combine(args.inputs, args.output, expected, config, args.pilot, args.threshold_grid)
 
 
 if __name__ == "__main__":

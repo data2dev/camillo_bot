@@ -34,6 +34,10 @@ on:
         description: Replay input CSVs from that run without contacting providers
         type: boolean
         default: false
+      vgt_threshold_grid:
+        description: Compare growth thresholds by size for the VGT cohort
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -135,6 +139,13 @@ jobs:
           path: data/backtest/sp500/edgar
           key: vgt-universe-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vgt-universe-v1-
+      - uses: actions/download-artifact@v6
+        if: inputs.cohort == 'vgt' && inputs.vgt_threshold_grid && inputs.resume_run != '' && !inputs.sp500_pilot
+        with:
+          name: vgt-universe
+          path: data/backtest/sp500
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
       - id: prepare
         env:
           INDEX: ${{ inputs.cohort }}
@@ -145,6 +156,18 @@ jobs:
           if [ "$INDEX" = nasdaq100 ]; then shard_count=8; fi
           if [ "$INDEX" = vgt ]; then shard_count=16; fi
           if [ "$PILOT" = true ]; then shard_count=1; fi
+          if [ -f data/backtest/sp500/universe.csv ]; then
+            python - <<'PY' >> "$GITHUB_OUTPUT"
+          import csv
+          import json
+          with open("data/backtest/sp500/universe.csv", newline="") as source:
+              shards = sorted({int(row["shard"]) for row in csv.DictReader(source)})
+          if len(shards) < 2:
+              raise SystemExit("Use a full VGT run to resume the threshold grid.")
+          print("shards=" + json.dumps(shards))
+          PY
+            exit 0
+          fi
           if ! python -m backtest.sp500 --index "$INDEX" prepare --output data/backtest/sp500 --shards "$shard_count" > "$RUNNER_TEMP/universe.log" 2>&1; then
             cat "$RUNNER_TEMP/universe.log"
             detail=$(tail -n 1 "$RUNNER_TEMP/universe.log")
@@ -206,9 +229,11 @@ jobs:
           INDEX: ${{ inputs.cohort }}
           SHARD: ${{ matrix.shard }}
           PILOT: ${{ inputs.sp500_pilot }}
+          THRESHOLD_GRID: ${{ inputs.cohort == 'vgt' && inputs.vgt_threshold_grid }}
         run: |
           options=()
           if [ "$PILOT" = true ]; then options+=(--pilot); fi
+          if [ "$THRESHOLD_GRID" = true ]; then options+=(--threshold-grid); fi
           if [ -f data/backtest/sp500/previous/counts.csv ]; then
             options+=(--reuse-counts data/backtest/sp500/previous/counts.csv)
           fi
@@ -254,9 +279,11 @@ jobs:
         env:
           INDEX: ${{ inputs.cohort }}
           PILOT: ${{ inputs.sp500_pilot }}
+          THRESHOLD_GRID: ${{ inputs.cohort == 'vgt' && inputs.vgt_threshold_grid }}
         run: |
           options=()
           if [ "$PILOT" = true ]; then options+=(--pilot); fi
+          if [ "$THRESHOLD_GRID" = true ]; then options+=(--threshold-grid); fi
           mkdir -p data/backtest/sp500/shards
           python -m backtest.sp500 --index "$INDEX" combine --universe data/backtest/sp500/universe/universe.csv \
             --inputs data/backtest/sp500/shards --output data/backtest/sp500/results "${options[@]}"
@@ -268,10 +295,13 @@ jobs:
           from pathlib import Path
 
           text = Path("data/backtest/sp500/results/report.md").read_text()
-          body, heading, cap_results = text.partition("\n## VGT returns by market cap\n")
-          sections = [(body.splitlines()[0].removeprefix("# "), body)]
-          if heading:
-              sections.append(("VGT returns by market cap", cap_results))
+          body, _, grid = text.partition("\n## Growth thresholds by market cap\n")
+          overview, _, caps = body.partition("\n## VGT returns by market cap\n")
+          sections = [(overview.splitlines()[0].removeprefix("# "), overview)]
+          if caps:
+              sections.append(("VGT returns by market cap", caps))
+          if grid:
+              sections.append(("Growth thresholds by market cap", grid))
           for title, content in sections:
               escaped = content.replace("%", "%25").replace("\n", "%0A")
               print(f"::notice title={title}::{escaped}")

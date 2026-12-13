@@ -20,6 +20,8 @@ TRADE_FIELDS = (
     "excess_return", "win", "max_drawdown", "drawdown_peak_date", "drawdown_trough_date",
     "drawdown_status", "status",
 )
+VGT_THRESHOLDS = (1.25, 1.50, 1.75, 2.00)
+THRESHOLD_TRADE_FIELDS = ("threshold", *TRADE_FIELDS)
 
 
 def mention_history(edgar, term, start, end, forms, saved=None):
@@ -154,7 +156,7 @@ def late_trade(member, signal, filings, reports, prices, benchmark, sessions, se
     return row
 
 
-def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_counts=None):
+def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_counts=None, grid=None):
     ticker, cik, term = (members[0][key] for key in ("ticker", "cik", "term"))
     coverage = {
         row["month"]: {key: row[key] for key in COVERAGE_FIELDS if key in row} for row in members
@@ -223,7 +225,16 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
 
     signals = {signal.available: signal for signal in detect(counts, settings)}
     active_signals = [month for month in candidate_months if month in signals]
-    if not active_signals:
+    grid_events = []
+    if grid is not None:
+        known_months = {month for month in candidate_months if coverage[month]["market_cap"] is not None}
+        for ratio in VGT_THRESHOLDS:
+            events = (
+                signals.values() if ratio == settings["min_yoy_ratio"]
+                else detect(counts, {**settings, "min_yoy_ratio": ratio})
+            )
+            grid_events.extend((ratio, signal) for signal in events if signal.available in known_months)
+    if not active_signals and not grid_events:
         return list(coverage.values()), [], counts
 
     trades = []
@@ -237,7 +248,7 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
                 "status": "cap_unverified",
             })
     tradable = {month for month in active_signals if coverage[month]["eligibility"] == "eligible"}
-    if not tradable:
+    if not tradable and not grid_events:
         return list(coverage.values()), trades, counts
 
     try:
@@ -257,6 +268,15 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
                 "signal_date": month, "sustained_growth_ratio": signals[month].sustained_ratio,
                 "status": "earnings_data_unavailable",
             })
+        for ratio, signal in grid_events:
+            row = coverage[signal.available]
+            grid.append({
+                **{key: row[key] for key in (
+                    "ticker", "cik", "company", "sector", "term", "market_cap", "market_cap_date",
+                )},
+                "threshold": ratio, "signal_date": signal.available,
+                "sustained_growth_ratio": signal.sustained_ratio, "status": "earnings_data_unavailable",
+            })
         return list(coverage.values()), trades, counts
 
     filings, sessions = sorted(reports), sorted(benchmark)
@@ -265,4 +285,13 @@ def scan_member(members, config, settings, edgar, price_cache, benchmark, saved_
         trade = late_trade(member, signals[month], filings, reports, prices, benchmark, sessions, settings)
         member["signal_status"] = "signal_scored" if trade["status"] == "scored" else trade["status"]
         trades.append(trade)
+    baseline = {trade["signal_date"]: trade for trade in trades}
+    for ratio, signal in grid_events:
+        if ratio == settings["min_yoy_ratio"]:
+            trade = baseline[signal.available]
+        else:
+            trade = late_trade(
+                coverage[signal.available], signal, filings, reports, prices, benchmark, sessions, settings,
+            )
+        grid.append({**trade, "threshold": ratio})
     return list(coverage.values()), trades, counts
