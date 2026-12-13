@@ -88,6 +88,7 @@ class SectorResearchTest(unittest.TestCase):
             self.assertEqual((utility["signals"], utility["cap_unverified_months"]), ("1", "1"))
             self.assertEqual((recession["signals"], recession["wins"]), ("1", "1"))
             self.assertEqual((entry["eligible_months"], entry["scored"]), ("", "1"))
+            self.assertEqual((entry["mean_stock_return"], entry["mean_excess_return"]), ("0.05", "0.04"))
             audit = {row["ticker"]: row for row in read_csv(output / "sector_regime_trades.csv")}
             self.assertNotIn("TOP1", audit)
             self.assertEqual((audit["CAT"]["entry_regime"], audit["CAT"]["exit_regime"]),

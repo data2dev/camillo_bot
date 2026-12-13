@@ -13,7 +13,7 @@ OTHER = "Other industries"
 SUMMARY_FIELDS = (
     "panel", "group", "value", "regime", "issuer_months", "eligible_months", "scanned_months",
     "cap_unverified_months", "signals", "scored", "wins", "scored_issuers", "scored_signal_months",
-    "mean_excess_return", "median_excess_return", "worst_drawdown", "sample",
+    "mean_excess_return", "median_excess_return", "worst_drawdown", "sample", "mean_stock_return",
 )
 
 
@@ -91,6 +91,7 @@ def summarize(members, signals, *, entry_only=False):
     scored = [row for row in signals if row["status"] == "scored"]
     issuers = len({row["cik"] for row in scored})
     signal_months = len({row["signal_date"] for row in scored})
+    stock_returns = [float(row["stock_return"]) for row in scored]
     excess = [float(row["excess_return"]) for row in scored]
     drawdowns = [float(row["max_drawdown"]) for row in scored if row["max_drawdown"]]
     sample = "Descriptive" if len(scored) >= 20 and issuers >= 5 and signal_months >= 4 else "Sparse"
@@ -103,7 +104,7 @@ def summarize(members, signals, *, entry_only=False):
     return (
         *coverage, None if entry_only else len(signals), len(scored), sum(int(row["win"]) for row in scored),
         issuers, signal_months, mean(excess) if excess else None, median(excess) if excess else None,
-        min(drawdowns) if drawdowns else None, sample,
+        min(drawdowns) if drawdowns else None, sample, mean(stock_returns) if stock_returns else None,
     )
 
 
@@ -196,17 +197,24 @@ def research_report(output, coverage, trades, series, config, exclusion_audit):
         "The 2020–23 top-ten screen ranks available January members by estimated prior-year-end cap. "
         "Missing valuations and share-class estimates can change the rank. Later years use the pinned exclusions.",
         "",
-        "| Panel | Group | Regime | Eligible months | Signals | Wins / scored | Issuers | Mean vs. RSP | Sample |",
-        "|---|---|---|---:|---:|---:|---:|---:|---|",
+        "| Panel | Group | Regime | Eligible months | Signals | Wins / scored | Issuers | "
+        "Mean stock return | Mean vs. RSP | Sample |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---|",
     ]
     for record in records:
-        panel, group, value, label, _, eligible, _, _, signals, scored, wins, issuers, _, excess, _, _, sample = record
-        if group not in ({"Sector", "Industry group", "Named issuer", "Overall"} if panel == "Transfer" else {"Overall"}):
+        panel, group, value, label = record[:4]
+        if panel == "Transfer" and group not in {"Sector", "Industry group", "Named issuer", "Overall"}:
             continue
+        if panel != "Transfer" and group != "Overall" and (group, value) != ("Sector", DIRECT_TECH):
+            continue
+        row = dict(zip(SUMMARY_FIELDS, record, strict=True))
+        eligible, signals = row["eligible_months"], row["signals"]
         eligible_text = "—" if eligible is None else str(eligible)
         signal_text = "—" if signals is None else str(signals)
         lines.append(
             f"| {panel} | {value} | {label or '—'} | {eligible_text} | {signal_text} | "
-            f"{wins}/{scored} | {issuers} | {format_percent(excess)} | {sample} |"
+            f"{row['wins']}/{row['scored']} | {row['scored_issuers']} | "
+            f"{format_percent(row['mean_stock_return'])} | {format_percent(row['mean_excess_return'])} | "
+            f"{row['sample']} |"
         )
     return [*lines, ""]
