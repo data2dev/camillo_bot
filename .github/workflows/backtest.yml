@@ -46,6 +46,7 @@ jobs:
           import yfinance as yf
 
           sources = {
+              "Nike official": "https://investors.nike.com/news-events/press-releases/detail/580/nike-inc-announces-second-quarter-fiscal-2027-earnings-and-conference-call",
               "NKE events": "https://investors.nike.com/investors/news-events-and-reports/default.aspx",
               "NKE releases": "https://investors.nike.com/investors/news-events-and-reports/investor-news/default.aspx",
               "DRI releases": "https://investor.darden.com/news/default.aspx",
@@ -70,12 +71,19 @@ jobs:
               notice(f"Nasdaq Dec {day}", f"{len(rows)} rows: {selected}")
 
           def yahoo(ticker):
-              notice(f"Yahoo {ticker}", yf.Ticker(ticker).calendar)
+              ticker_data = yf.Ticker(ticker)
+              rows = ticker_data.get_earnings_dates(limit=8)
+              if rows is not None:
+                  notice(f"Yahoo timestamp {ticker}", [str(day) for day in rows.index if str(day).startswith("2026-12")])
 
           def issuer(item):
               title, url = item
               response = requests.get(url, headers=agent, timeout=12)
               page = response.text
+              if title == "Nike official":
+                  text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
+                  m = re.search(r"December\s+17,?\s+2026", text, re.I)
+                  return notice(title, text[max(0, m.start()-100):m.end()+420] if m else response.status_code)
               headlines = re.findall(r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', page, re.I | re.S)
               hits = [(dest, html.unescape(re.sub(r"<[^>]+>", " ", words)).strip())
                       for dest, words in headlines if re.search(
@@ -84,9 +92,10 @@ jobs:
               notice(title, f"{response.status_code} {response.url} {hits[:12]}")
 
           with ThreadPoolExecutor(max_workers=12) as executor:
-              jobs = [executor.submit(nasdaq, day) for day in range(14, 19)]
-              jobs += [executor.submit(yahoo, ticker) for ticker in ("NKE","DRI","GIS","CCL","KMX","WGO")]
-              jobs += [executor.submit(issuer, item) for item in sources.items()]
+              jobs = [executor.submit(nasdaq, day) for day in (17, 18)]
+              jobs += [executor.submit(yahoo, ticker) for ticker in ("NKE","DRI","CCL")]
+              jobs += [executor.submit(issuer, item) for item in sources.items()
+                       if item[0] in {"Nike official", "CCL releases", "CCL events"}]
               for job in jobs:
                   try:
                       job.result(timeout=20)
