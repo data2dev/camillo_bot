@@ -122,14 +122,15 @@ jobs:
                   with urlopen(Request(url, headers={"User-Agent": agent}), timeout=15) as response:
                       page = response.read().decode(errors="replace")
               except OSError as error:
-                  print(url, error)
+                  print(f"::notice title=Mattel release check::{url} {error}")
                   continue
               text = html.unescape(re.sub(r"<[^>]+>", " ", page))
               text = re.sub(r"\s+", " ", text)
-              print(url)
               pattern = r"after (?:the )?(?:market|close)|july\s+26,?\s+2023|4:0[0-9]\s*p\.?m\.?|item\s+2\.02"
-              for match in list(re.finditer(pattern, text, flags=re.IGNORECASE))[:15]:
-                  print(text[max(0, match.start() - 130):match.end() + 200])
+              matches = list(re.finditer(pattern, text, flags=re.IGNORECASE))[:8]
+              excerpts = [text[max(0, match.start() - 120):match.end() + 250] for match in matches]
+              evidence = "\n".join([url, *excerpts]).replace("%", "%25").replace("\n", "%0A")
+              print(f"::notice title=Mattel release check::{evidence}")
           PY
       - uses: actions/upload-artifact@v6
         with:
