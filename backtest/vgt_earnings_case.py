@@ -18,12 +18,13 @@ from utils.config import load_section
 
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data"
 ET = ZoneInfo("America/New_York")
-EXHIBIT = re.compile(r"(?:ex(?:hibit)?[._-]?99[._-]?1|earnings[-_]?release|press[-_]?release)", re.I)
+EXHIBIT = re.compile(r"(?:ex(?:hibit)?[._-]?99[._-]?(?:1|01)|earnings[-_]?release|press[-_]?release)", re.I)
 FOCUS = re.compile(
     r"sales (?:execution|segmentation|capacity|organization)|go.to.market|"
     r"annual recurring revenue|total revenue (?:was|is expected)|"
     r"subscription (?:and support )?revenue|financial outlook|"
-    r"revenue (?:is expected|between)|raising|lowering|revising",
+    r"revenue (?:was|is expected|between)|raising|lowering|revising|"
+    r"tariff|export (?:control|restrict|licens)|headwinds?|demand|guidance|sales cycle",
     re.I,
 )
 
@@ -49,12 +50,12 @@ def filing_excerpt(text):
     seen = set()
     for line in text.splitlines():
         line = " ".join(line.split())
-        if len(line) >= 25 and line not in seen and FOCUS.search(line):
+        if len(line) >= 25 and line not in seen and FOCUS.search(line) and "forward-looking statements" not in line.lower():
             seen.add(line)
             yield line[:470]
 
 
-def release(client, cik, day):
+def release(client, cik, day, *, excerpt_limit=12):
     records = reports_on(client.get(f"{SUBMISSIONS}CIK{int(cik):010d}.json"), client, day)
     if not records:
         return f"- {day}: Item 2.02 filing not found."
@@ -67,7 +68,7 @@ def release(client, cik, day):
     url = f"{root}/{quote(exhibits[0] if exhibits else primary)}"
     text = client.get(url, decode=decode_filing)
     lines = [f"- {day}. 8-K accepted {accepted_at:%Y-%m-%d %H:%M %Z}. [SEC earnings filing]({url})"]
-    lines.extend(f"  - {line}" for line in islice(filing_excerpt(text), 12))
+    lines.extend(f"  - {line}" for line in islice(filing_excerpt(text), excerpt_limit))
     return "\n".join(lines)
 
 

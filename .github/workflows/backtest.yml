@@ -58,7 +58,7 @@ on:
         type: boolean
         default: false
       case_tickers:
-        description: Optional comma-separated VGT tickers for a filing and price review
+        description: VGT tickers or review mode (loss-review or customer-risk)
         type: string
         required: false
 
@@ -67,7 +67,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  group: ${{ inputs.cohort == 'vgt_next_earnings' && inputs.case_tickers != '' && format('sec-vgt-review-{0}', inputs.case_tickers) || inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
@@ -101,7 +101,10 @@ jobs:
           CASE_TICKERS: ${{ inputs.case_tickers }}
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: |
-          if [ "$COHORT" = vgt_next_earnings ] && [ -n "$CASE_TICKERS" ]; then
+          if [ "$COHORT" = vgt_next_earnings ] && { [ "$CASE_TICKERS" = loss-review ] || [ "$CASE_TICKERS" = customer-risk ]; }; then
+            command=(python -m backtest.vgt_loss_review --source data/backtest/tech-sizing-source
+              --mode "$CASE_TICKERS")
+          elif [ "$COHORT" = vgt_next_earnings ] && [ -n "$CASE_TICKERS" ]; then
             command=(python -m backtest.vgt_earnings_case --source data/backtest/tech-sizing-source
               --tickers "$CASE_TICKERS")
           elif [ "$COHORT" = vgt_next_earnings ]; then
@@ -125,6 +128,7 @@ jobs:
         run: |
           cat data/backtest/tech-sizing/report.md >> "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
+          import json
           import os
           from pathlib import Path
 
@@ -136,9 +140,26 @@ jobs:
               if len((chunks[-1] + line).encode("utf-8")) > 3200:
                   chunks.append("")
               chunks[-1] += line
-          for index, chunk in enumerate(chunks, 1):
+          for index, chunk in enumerate(chunks[:8], 1):
               escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print(f"::notice title={title} {index}::{escaped}")
+          remaining = Path(os.environ["RUNNER_TEMP"]) / "report-annotations.json"
+          remaining.write_text(json.dumps({"title": title, "chunks": chunks[8:]}))
+          PY
+      - name: Publish remaining saved-trade results
+        if: always() && !cancelled()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          remaining = Path(os.environ["RUNNER_TEMP"]) / "report-annotations.json"
+          if remaining.is_file():
+              report = json.loads(remaining.read_text())
+              for index, chunk in enumerate(report["chunks"], 9):
+                  escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::notice title={report['title']} {index}::{escaped}")
           PY
       - uses: actions/upload-artifact@v6
         if: always() && !cancelled()
