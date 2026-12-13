@@ -37,8 +37,7 @@ class SectorResearchTest(unittest.TestCase):
         self.assertEqual(regime("2020-04-30", series, RESEARCH), "Recession")
         self.assertEqual(regime("2020-05-01", series, RESEARCH), "Labor slowdown")
         self.assertEqual(regime("2020-06-01", series, RESEARCH), "Other months")
-        with self.assertRaisesRegex(ValueError, "missing for 2020-05-01"):
-            regime("2020-07-01", series, RESEARCH)
+        self.assertEqual(regime("2020-07-01", series, RESEARCH), "Labor data unavailable")
 
     def test_combine_filters_early_top_ten_and_keeps_regime_and_supplier_panels(self):
         january = [
@@ -73,7 +72,7 @@ class SectorResearchTest(unittest.TestCase):
             macro = root / "sahm.csv"
             macro.write_text(
                 "observation_date,SAHMREALTIME\n2019-11-01,0\n2020-03-01,0.30\n"
-                "2024-04-01,0.30\n2024-05-01,0.10\n2024-06-01,0.10\n",
+                "2024-04-01,0.30\n2024-05-01,0.10\n2024-06-01,.\n",
                 encoding="utf-8",
             )
             combine(inputs, output, members, config, False, macro_series=macro)
@@ -95,4 +94,5 @@ class SectorResearchTest(unittest.TestCase):
                              ("Recession", "Labor slowdown"))
             self.assertEqual((audit["VST"]["signal_regime"], audit["VST"]["entry_regime"]),
                              ("Labor slowdown", "Other months"))
+            self.assertEqual(audit["VST"]["exit_regime"], "Labor data unavailable")
             self.assertEqual((output / "sahm_realtime.csv").read_bytes(), macro.read_bytes())

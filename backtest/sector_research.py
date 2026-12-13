@@ -7,7 +7,7 @@ from statistics import mean, median
 from backtest.report import format_percent, write_csv
 from signals.trends import shift_month
 
-REGIMES = ("Recession", "Labor slowdown", "Other months")
+REGIMES = ("Recession", "Labor slowdown", "Other months", "Labor data unavailable")
 DIRECT_TECH = "Information Technology"
 OTHER = "Other industries"
 SUMMARY_FIELDS = (
@@ -71,6 +71,8 @@ def load_sahm_series(path):
             if value is not None and not isfinite(value):
                 raise ValueError(f"Non-finite SAHMREALTIME value: {month}")
             result[month] = value
+    if not any(value is not None for value in result.values()):
+        raise ValueError("The FRED snapshot contains no usable SAHMREALTIME observations")
     return result
 
 
@@ -81,7 +83,7 @@ def regime(day, series, config):
     reference = shift_month(day.replace(day=1), -2)
     value = series.get(reference)
     if value is None:
-        raise ValueError(f"SAHMREALTIME is missing for {reference} (needed to classify {day})")
+        return REGIMES[3]
     return REGIMES[1] if value >= config["slowdown_threshold"] else REGIMES[2]
 
 
@@ -185,7 +187,8 @@ def research_report(output, coverage, trades, series, config, exclusion_audit):
         "The recession label covers March–April 2020 under the NBER peak-to-trough month convention. "
         f"Outside those dates, a real-time Sahm indicator of at least {config['slowdown_threshold']:.2f} "
         "percentage points flags labor deterioration. Each date uses the observation two months earlier "
-        "to allow for publication. The slowdown cutoff is a research definition.",
+        "to allow for publication. The slowdown cutoff is a research definition. "
+        "Months with missing observations retain a separate labor-data-unavailable label.",
         "Signal-regime rows measure signal production and subsequent trade results. Entry-regime rows "
         "measure scored trades entered during each regime. Entry and exit can fall in different regimes.", "",
         "Sparse rows have fewer than 20 scored trades, five scored issuers, or four scored signal months. "

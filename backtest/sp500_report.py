@@ -382,10 +382,10 @@ def combine(inputs: Path, output: Path, expected, config, pilot, threshold_grid=
     if threshold_grid:
         lines += threshold_report(output, grid, sorted({row["month"][:4] for row in expected}))
     if macro_series is not None:
-        lines += research_report(output, coverage, trades, load_sahm_series(macro_series), config["research"], exclusions)
         snapshot = output / "sahm_realtime.csv"
         if macro_series.resolve() != snapshot.resolve():
             copyfile(macro_series, snapshot)
+        lines += research_report(output, coverage, trades, load_sahm_series(snapshot), config["research"], exclusions)
     (output / "report.md").write_text("\n".join(lines), encoding="utf-8")
     print(f"{stage}: {len(coverage)} issuer-months, {signals} known signals, {scored} priced")
     if macro_series is not None and (missing or not scanned):
