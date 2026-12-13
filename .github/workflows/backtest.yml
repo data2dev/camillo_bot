@@ -12,6 +12,7 @@ on:
           - expanded
           - youtube
           - trends
+          - trends_watchlist
       youtube_replay_run:
         description: Optional earlier YouTube run ID for replaying its saved inputs
         required: false
@@ -26,6 +27,72 @@ permissions:
   actions: read
 
 jobs:
+  trends_watchlist:
+    if: inputs.cohort == 'trends_watchlist'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install yfinance==1.8.0
+      - name: Check December earnings dates
+        run: |
+          python - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          import html
+          import re
+          import requests
+          import yfinance as yf
+
+          sources = {
+              "NKE events": "https://investors.nike.com/investors/news-events-and-reports/default.aspx",
+              "NKE releases": "https://investors.nike.com/investors/news-events-and-reports/investor-news/default.aspx",
+              "DRI releases": "https://investor.darden.com/news/default.aspx",
+              "DRI events": "https://investor.darden.com/events-and-presentations/default.aspx",
+              "GIS releases": "https://investors.generalmills.com/press-releases/default.aspx",
+              "CCL releases": "https://www.carnivalcorp.com/news-releases",
+              "CCL events": "https://www.carnivalcorp.com/events-and-presentations",
+          }
+          agent = {"User-Agent": "Mozilla/5.0", "Accept": "application/json,text/html,*/*"}
+
+          def notice(label, message):
+              clean = str(message).replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:3800]
+              print(f"::notice title={label}::{clean}", flush=True)
+
+          def nasdaq(day):
+              url = f"https://api.nasdaq.com/api/calendar/earnings?date=2026-12-{day}"
+              response = requests.get(url, headers=agent, timeout=12)
+              if not response.ok:
+                  return notice(f"Nasdaq Dec {day}", response.status_code)
+              rows = (response.json().get("data") or {}).get("rows") or []
+              selected = [r for r in rows if r.get("symbol") in {"NKE","DRI","GIS","CCL","KMX","WGO","LZB","FDX","CTAS"}]
+              notice(f"Nasdaq Dec {day}", f"{len(rows)} rows: {selected}")
+
+          def yahoo(ticker):
+              notice(f"Yahoo {ticker}", yf.Ticker(ticker).calendar)
+
+          def issuer(item):
+              title, url = item
+              response = requests.get(url, headers=agent, timeout=12)
+              page = response.text
+              headlines = re.findall(r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', page, re.I | re.S)
+              hits = [(dest, html.unescape(re.sub(r"<[^>]+>", " ", words)).strip())
+                      for dest, words in headlines if re.search(
+                          r"fiscal.?(?:year.?)?2027|2026.{0,24}(?:quarter|earnings|financial-results)|december.{0,12}2026",
+                          dest, re.I)]
+              notice(title, f"{response.status_code} {response.url} {hits[:12]}")
+
+          with ThreadPoolExecutor(max_workers=12) as executor:
+              jobs = [executor.submit(nasdaq, day) for day in range(14, 19)]
+              jobs += [executor.submit(yahoo, ticker) for ticker in ("NKE","DRI","GIS","CCL","KMX","WGO")]
+              jobs += [executor.submit(issuer, item) for item in sources.items()]
+              for job in jobs:
+                  try:
+                      job.result(timeout=20)
+                  except Exception as error:
+                      notice("Calendar source error", str(error))
+          PY
   sec:
     if: inputs.cohort == 'original' || inputs.cohort == 'expanded'
     runs-on: ubuntu-latest
