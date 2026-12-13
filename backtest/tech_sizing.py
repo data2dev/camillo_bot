@@ -4,7 +4,7 @@ import argparse
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
-from math import isclose, log10
+from math import isclose, log10, prod
 from pathlib import Path
 from statistics import mean
 
@@ -163,6 +163,19 @@ def metrics(daily, trades, start, end):
     return count, nav - 1, worst, mean(exposure) if exposure else None, capped
 
 
+def window_return(trades, *, include_touching):
+    """Diagnostic that assigns equal weights to each connected trade window."""
+    windows = []
+    end = date.min
+    for trade in sorted(trades, key=lambda item: item.entry):
+        overlaps = trade.entry < end or (include_touching and trade.entry == end)
+        if not overlaps:
+            windows.append([])
+        windows[-1].append(trade.stock_return)
+        end = max(end, trade.exit)
+    return prod(1 + mean(window) for window in windows) - 1, len(windows)
+
+
 def write_study(output, rows, get_prices, *, include_discovery=False, source="sp500_research"):
     groups = select_trades(rows, include_discovery)
     output.mkdir(parents=True, exist_ok=True)
@@ -206,6 +219,14 @@ def write_study(output, rows, get_prices, *, include_discovery=False, source="sp
             f"mean {format_percent(average)}, worst return {format_percent(worst_return)}, "
             f"worst individual drawdown {format_percent(worst_trade_dd)}."
         )
+        if include_discovery:
+            strict, strict_count = window_return(marks, include_touching=False)
+            inclusive, inclusive_count = window_return(marks, include_touching=True)
+            headers.append(
+                f"- {period} equal-weight window diagnostic: {format_percent(strict)} in {strict_count} windows "
+                f"with strict overlap, {format_percent(inclusive)} in {inclusive_count} windows when entry on "
+                "another trade's exit date also joins the window."
+            )
         periods = [(period, start, end)]
         if period == "Before discovery" and start < date(2022, 1, 1) <= end:
             periods += [
@@ -235,6 +256,7 @@ def write_study(output, rows, get_prices, *, include_discovery=False, source="sp
         "eligible trades in entry order. Stated prior preserves the 8% sample standard deviation of the virtual "
         "observations and orders recent trades by exit. Prior closes only also excludes same-day closes.",
         "The two earlier subperiods carry forward weights and holdings across the boundary.",
+        "The window diagnostic assigns equal capital across a completed window in hindsight and compounds window returns.",
         "Fixed one-third was added after observing the stated-prior policy's exposure as a descriptive comparison.",
         "The two ranges on either side of discovery are independent cold starts.", "",
     ]

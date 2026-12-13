@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from backtest.tech_sizing import Trade, load_marks, metrics, portfolio, select_trades, target_weight
+from backtest.tech_sizing import Trade, load_marks, metrics, portfolio, select_trades, target_weight, window_return
 
 
 def day(offset):
@@ -67,3 +67,12 @@ class TechSizingTest(unittest.TestCase):
                "signal_date": "2024-04-01", "entry_date": "2024-04-22", "exit_date": "2024-04-24"}
         groups = select_trades([row, {**row, "market_cap": ""}], include_discovery=True)
         self.assertEqual([len(group) for group in groups.values()], [0, 1, 0])
+
+    def test_window_diagnostic_can_group_entry_at_another_trades_exit(self):
+        trades = [Trade("A", day(2), day(4), 10e9, 0.2), Trade("B", day(4), day(6), 10e9, 0.1)]
+        separate, count = window_return(trades, include_touching=False)
+        self.assertEqual(count, 2)
+        self.assertAlmostEqual(separate, 0.32)
+        grouped, count = window_return(trades, include_touching=True)
+        self.assertEqual(count, 1)
+        self.assertAlmostEqual(grouped, 0.15)
