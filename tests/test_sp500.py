@@ -2,17 +2,49 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from backtest.report import write_csv
 from backtest.nasdaq_universe import membership_snapshots
 from backtest.sp500_report import cap_results, combine, deduplicate_trades, read_csv, threshold_report
 from backtest.sp500_scan import (
-    COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, mention_history, trade_drawdown,
+    COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, mention_history, scan_member,
+    trade_drawdown,
 )
 from signals.trends import Signal
 
 
 class Sp500Test(unittest.TestCase):
+    def test_scan_scores_lower_threshold_even_when_flat_rule_has_no_signal(self):
+        month, entry, report, exit_day = (date(2025, 5, day) for day in (1, 5, 6, 7))
+        snapshot = date(2024, 12, 31)
+        config = {"exclude_ciks": {2025: []}, "share_snapshots": {2025: snapshot}, "cap_floor": None}
+        settings = {
+            "rolling_months": 3, "persistence_months": 2, "min_prior_count": 5, "min_current_count": 10,
+            "min_yoy_ratio": 1.5, "market_cap": {"minimum": 0}, "forms": [], "max_days_to_earnings": 183,
+            "evaluation_start": month, "as_of": exit_day, "post_earnings_sessions": 1,
+            "exit_after_report_date": True,
+        }
+        history = {date(year, m, 1): count for year, count in ((2024, 10), (2025, 13)) for m in range(1, 5)}
+        edgar = Mock()
+        edgar.earnings_reports.return_value = {report: report}
+        edgar.shares_as_of.return_value = (600_000_000, snapshot, snapshot)
+        members = [{"ticker": "A", "cik": "1", "term": "A", "company": "A", "sector": "Tech", "month": month}]
+        grid = []
+        with (
+            patch("backtest.sp500_scan.mention_history", return_value=history) as counts,
+            patch("backtest.sp500_scan.price_inputs", return_value=(
+                {snapshot: 100}, {entry: 100, report: 102, exit_day: 105}, {},
+            )),
+        ):
+            coverage, trades, _ = scan_member(
+                members, config, settings, edgar, None, dict.fromkeys((entry, report, exit_day), 100), grid=grid,
+            )
+        self.assertEqual((coverage[0]["signal_status"], trades), ("no_signal", []))
+        self.assertEqual([(row["threshold"], row["status"], row["win"]) for row in grid], [(1.25, "scored", 1)])
+        counts.assert_called_once()
+        edgar.earnings_reports.assert_called_once()
+
     def test_size_based_thresholds_select_at_band_edges_and_deduplicate_across_arms(self):
         trade = {
             "ticker": "A", "cik": "1", "status": "scored", "stock_return": "0.05",
@@ -31,7 +63,10 @@ class Sp500Test(unittest.TestCase):
             threshold_report(output, rows, ("2024", "2025"))
             adaptive = read_csv(output / "size_policy_trades.csv")
             self.assertEqual([row["status"] for row in adaptive], ["scored", "duplicate_earnings_trade", "scored"])
-            results = {(r["period"], r["market_cap_band"], r["rule"]): r for r in read_csv(output / "threshold_results.csv")}
+            results = {
+                (row["period"], row["market_cap_band"], row["rule"]): row
+                for row in read_csv(output / "threshold_results.csv")
+            }
             self.assertEqual(results["All", "All verified caps", "Size-based"]["scored_trades"], "2")
             self.assertEqual(results["All", "All verified caps", "Flat 1.50×"]["scored_trades"], "1")
             self.assertEqual(results["All", "$2B to under $10B", "1.75×"]["scored_trades"], "1")
