@@ -105,6 +105,9 @@ jobs:
       - name: Publish filing audit summary
         if: always() && !cancelled()
         run: |
+          if [ ! -f data/backtest/filing-audit/report.md ] && [ -f data/backtest/filing-audit/trade_outcomes.csv ]; then
+            python -m backtest.filing_audit --replay --output data/backtest/filing-audit
+          fi
           if [ ! -f data/backtest/filing-audit/report.md ]; then
             find data/backtest/filing-audit -maxdepth 1 -type f -printf '::notice title=Partial audit file::%f\n'
             exit 1

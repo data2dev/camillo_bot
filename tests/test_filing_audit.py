@@ -51,7 +51,7 @@ class FilingAuditTest(unittest.TestCase):
                 "_source": {"file_date": start.isoformat(), "ciks": ["00001456"], "form": "8-K"},
             }],
         }
-        edgar.client.get.return_value = "We purchased 40 units from Acme."
+        edgar.client.get.side_effect = ["We purchased 40 units from Acme.", "Unrelated filing text."]
         events = [{
             "ticker": "ACME", "cik": "10", "term": "Acme", "signal_date": "2025-02-01",
             "status": "scored", "sector": "Industrials", "win": "1", "stock_return": "0.02",
@@ -60,9 +60,10 @@ class FilingAuditTest(unittest.TestCase):
         settings = {"rolling_months": 3, "persistence_months": 2, "forms": ["8-K"]}
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
-            self.assertEqual(audit(edgar, events, settings, output, 1, 1), 2)
+            self.assertEqual(audit(edgar, events, settings, output, 1, 1), 1)
             review = read_csv(output / "filing_review.csv")
             self.assertEqual({row["origin"] for row in review}, {"Other filer"})
+            self.assertEqual({row["status"] for row in review}, {"excerpt", "exact_text_unavailable"})
             self.assertNotIn("win", review[0])
             self.assertEqual(read_csv(output / "trade_outcomes.csv")[0]["win"], "1")
             self.assertIn("purchased 40 units", (output / "report.md").read_text())

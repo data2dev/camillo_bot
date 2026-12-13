@@ -210,12 +210,13 @@ def write_report(output, events, pool_size, rows, windows):
             cues[row["window"], row["origin"], row["cue"]] += 1
             found.add(row["cue"])
 
+    pool_note = f" from {pool_size} scored trades" if pool_size is not None else ""
     lines = [
         "# Industrials EDGAR filing context", "",
-        f"Reviewed a deterministic sample of {len(events)} issuers from {pool_size} scored trades.",
+        f"Reviewed a deterministic sample of {len(events)} issuers{pool_note}.",
         "Each issuer contributes one alert. Sampling does not use trade returns.",
-        f"Monthly hit lists were truncated in {sum(row['truncated_months'] for row in windows)} "
-        f"of {sum(row['months_searched'] for row in windows)} issuer-month searches.",
+        f"Monthly hit lists were truncated in {sum(int(row['truncated_months']) for row in windows)} "
+        f"of {sum(int(row['months_searched']) for row in windows)} issuer-month searches.",
         "Each accession contributes one sampled document per issuer and window. Text review uses up to three exact-term "
         "blocks per document. A filer outside the target issuer is a lead for independent corroboration. Verify "
         "its relationship to the target, the direction of demand and the underlying event before relying on it.", "",
@@ -229,8 +230,10 @@ def write_report(output, events, pool_size, rows, windows):
     ]
     selected = set()
     for row in rows:
+        if row["status"] != "excerpt" or row["window"] != "Current":
+            continue
         key = row["ticker"], row["cue"]
-        if row["status"] != "excerpt" or row["window"] != "Current" or key in selected:
+        if key in selected:
             continue
         selected.add(key)
         ticker, filed, url = row["ticker"], row["file_date"], row["url"]
@@ -247,12 +250,18 @@ def write_report(output, events, pool_size, rows, windows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--trades", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--trades", type=Path)
+    mode.add_argument("--replay", action="store_true", help="Rebuild the report from audit CSVs")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache", type=Path, default=Path(".cache/filing-audit"))
     parser.add_argument("--max-events", type=int, choices=range(1, 51), default=8)
     parser.add_argument("--filings-per-window", type=int, choices=range(1, 21), default=6)
     args = parser.parse_args()
+    if args.replay:
+        write_report(args.output, read_csv(args.output / "trade_outcomes.csv"), None,
+                     read_csv(args.output / "filing_review.csv"), read_csv(args.output / "windows.csv"))
+        return 0
     count = audit(Edgar(sec_client(args.cache)), read_csv(args.trades),
                   load_section(Path("config/settings.yaml"), "sec"),
                   args.output, args.max_events, args.filings_per_window)
