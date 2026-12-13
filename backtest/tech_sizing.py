@@ -17,7 +17,8 @@ DISCOVERY_END = date(2026, 7, 31)
 PRIOR_COUNT = 10
 PRIOR_MEAN = 0.015
 PRIOR_VARIANCE = 0.08 ** 2
-POLICIES = ("Fixed 50%", "Reference Python", "Stated prior", "Prior closes only")
+FIXED_WEIGHTS = {"Fixed 50%": 0.5, "Fixed one-third": 1 / 3}
+POLICIES = (*FIXED_WEIGHTS, "Reference Python", "Stated prior", "Prior closes only")
 
 
 @dataclass(frozen=True)
@@ -60,8 +61,8 @@ def select_trades(rows):
 
 
 def target_weight(trade, history, policy):
-    if policy == "Fixed 50%":
-        return 0.5
+    if policy in FIXED_WEIGHTS:
+        return FIXED_WEIGHTS[policy]
     strict = policy == "Prior closes only"
     closed = [old for old in history if old.exit < trade.entry or (not strict and old.exit == trade.entry)]
     prior_variance = 0.0 if policy == "Reference Python" else PRIOR_VARIANCE
@@ -213,6 +214,7 @@ def write_study(output, rows, get_prices):
         "eligible trades in entry order. Stated prior preserves the 8% sample standard deviation of the virtual "
         "observations and orders recent trades by exit. Prior closes only also excludes same-day closes.",
         "The two earlier subperiods carry forward weights and holdings across the boundary.",
+        "Fixed one-third was added after observing the stated-prior policy's exposure as a descriptive comparison.",
         "The two ranges on either side of discovery are independent cold starts.", "",
     ]
     (output / "report.md").write_text("\n".join(headers), encoding="utf-8")
