@@ -6,9 +6,10 @@ import os
 import re
 import sys
 from bisect import bisect_left, bisect_right
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from statistics import mean
+from zoneinfo import ZoneInfo
 
 from collectors.prices import adjusted_closes
 from collectors.sec import SUBMISSIONS
@@ -16,6 +17,7 @@ from utils.http import JsonClient
 
 CASES = {"TTWO": ("0000946581", "GTA 6"), "OC": ("0001370946", "roof repair")}
 START = date(2022, 1, 1)
+EASTERN = ZoneInfo("America/New_York")
 
 
 def collect(end, cache):
@@ -24,7 +26,7 @@ def collect(end, cache):
     benchmark = adjusted_closes("SPY", START - timedelta(days=7), end, cache / "prices")
     sessions = sorted(benchmark)
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(("ticker", "filing", "accepted", "accession", "entry", "same_day",
+    writer.writerow(("ticker", "filing", "report_date", "accepted", "accession", "entry", "same_day",
                      "next_day", "stock_same", "spy_same", "stock_next", "spy_next"))
     for ticker, (cik, _) in CASES.items():
         closes = adjusted_closes(ticker, sessions[0], end, cache / "prices")
@@ -33,9 +35,9 @@ def collect(end, cache):
         for archive in filings["files"]:
             if archive["filingTo"] >= START.isoformat() and archive["filingFrom"] <= end.isoformat():
                 tables.append(edgar.get(f"{SUBMISSIONS}{archive['name']}"))
-        keys = ("form", "items", "filingDate", "acceptanceDateTime", "accessionNumber")
+        keys = ("form", "items", "filingDate", "reportDate", "acceptanceDateTime", "accessionNumber")
         rows = sorted(row for table in tables for row in zip(*(table[key] for key in keys), strict=True))
-        for form, items, filed, accepted, accession in rows:
+        for form, items, filed, report_date, accepted, accession in rows:
             if form != "8-K" or "2.02" not in re.split(r"[,;\s]+", items):
                 continue
             release = date.fromisoformat(filed)
@@ -46,7 +48,7 @@ def collect(end, cache):
             if not before or after == len(sessions) or release not in benchmark:
                 continue
             entry, next_day = sessions[before - 1], sessions[after]
-            writer.writerow((ticker, release, accepted, accession, entry, release, next_day,
+            writer.writerow((ticker, release, report_date, accepted, accession, entry, release, next_day,
                              closes[release] / closes[entry] - 1, benchmark[release] / benchmark[entry] - 1,
                              closes[next_day] / closes[entry] - 1, benchmark[next_day] / benchmark[entry] - 1))
 
@@ -67,6 +69,20 @@ def read_months(path, term):
     return months
 
 
+def reaction_timing(row):
+    # A delayed filing does not establish the public announcement time.
+    if row["report_date"] != row["filing"]:
+        return None
+    accepted = datetime.fromisoformat(row["accepted"].replace("Z", "+00:00")).astimezone(EASTERN)
+    if accepted.date().isoformat() != row["filing"]:
+        return None
+    if accepted.time() < time(9, 30):
+        return "same"
+    if accepted.time() >= time(16):
+        return "next"
+    return None
+
+
 def score(events, gta, roofing):
     months = {ticker: read_months(path, CASES[ticker][1])
               for ticker, path in (("TTWO", gta), ("OC", roofing))}
@@ -77,17 +93,19 @@ def score(events, gta, roofing):
     for row in rows:
         ticker = row["ticker"]
         series = months[ticker]
+        timing = reaction_timing(row)
+        if timing is None:
+            print(f"Excluded {ticker} {row['filing']}: ambiguous release timing", file=sys.stderr)
+            continue
         entry = date.fromisoformat(row["entry"])
         month = previous_month(entry)
         if month not in series:
             continue
         if ticker == "OC":
             comparison = series.get(month.replace(year=month.year - 1))
-            timing = "same"
         else:
             earlier = sorted(day for day in series if day < month)[-3:]
             comparison = mean(series[day] for day in earlier) if len(earlier) == 3 else None
-            timing = "next"
         ret = float(row[f"stock_{timing}"])
         excess = ret - float(row[f"spy_{timing}"])
         label = ""

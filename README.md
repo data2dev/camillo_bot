@@ -57,3 +57,13 @@ python -m backtest.youtube --replay /path/to/youtube-backtest
 The panel uses up to five relevant videos from different channels, all published before the first observation week. The same videos supply six baseline weeks and six review weeks. The scanner counts distinct authors each week and flags explicit purchase intent and attendance plans tied to the named product in the same sentence. It records scarcity and bearish language separately. An alert requires demand share to reach twice the baseline in two consecutive weeks, with minimum author and channel counts fixed in [settings.yaml](config/settings.yaml).
 
 The artifact includes the protocol, video IDs, timestamped top-level comments, retrieval coverage, weekly measures, and case results. Unavailable videos, disabled comments, and histories cut short by pagination remain visible in coverage. The scoring panel uses fully retrieved histories and excludes edited text. The historical search and comment data reflect content that still survives, and the language rules cover English phrases. The report evaluates signal timing and issuer linkage against the case labels. Stock returns and the issuer's financial exposure require a separate study.
+
+## Monthly Google Trends earnings study
+
+Run **Actions → SEC backtest** with `cohort=trends` to collect SEC earnings filings and adjusted closing returns for Take-Two (TTWO), Owens Corning (OC), and SPY. Download `trends-earnings-inputs` and score it locally with monthly Google Trends exports containing `Time` and the respective search terms.
+
+```bash
+python -m backtest.trends score trends-events.csv gta6.csv roofing.csv > scored.csv
+```
+
+The score uses the previous completed calendar month as of the entry close. It compares `GTA 6` with its preceding three months and `roof repair` with the same month one year earlier. It reports results relative to SPY over the same dates, with entry at the close preceding the filing date. It uses the SEC acceptance time as a proxy for the first reaction session and excludes filings with a different report date or an intraday acceptance. Downloaded Trends exports give retrospective interest scores from a single snapshot. The study measures earnings-window stock performance and leaves the relationship with segment sales open.

@@ -86,8 +86,11 @@ jobs:
           events = Path(os.environ["RUNNER_TEMP"], "trends-events.csv").read_text()
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("```csv\n" + events + "```\n")
-          annotation = events.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print(f"::notice title=Trends earnings inputs::{annotation}")
+          lines = events.splitlines()
+          for start in range(1, len(lines), 12):
+              chunk = "\n".join([lines[0], *lines[start:start + 12]])
+              annotation = chunk.replace("%", "%25").replace("\n", "%0A")
+              print(f"::notice title=Trends earnings inputs {start:03d}::{annotation}")
           PY
       - uses: actions/upload-artifact@v6
         with:
