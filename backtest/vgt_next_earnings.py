@@ -34,6 +34,50 @@ class Event:
     drawdown: float | None
 
 
+@dataclass(frozen=True)
+class Drawdown:
+    peak: date
+    trough: date
+    recovery: date | None
+    peak_equity: float
+    depth: float
+
+
+def drawdown_episodes(daily):
+    """Yield one peak-to-trough decline per distinct underwater episode."""
+    peak, peak_equity = daily[0][:2]
+    trough, depth = None, 0.0
+    for day, equity, *_ in daily:
+        if equity >= peak_equity:
+            if trough is not None:
+                yield Drawdown(peak, trough, day, peak_equity, depth)
+            peak, peak_equity = day, equity
+            trough, depth = None, 0.0
+        elif equity / peak_equity - 1 < depth:
+            trough, depth = day, equity / peak_equity - 1
+    if trough is not None:
+        yield Drawdown(peak, trough, None, peak_equity, depth)
+
+
+def drawdown_attribution(daily, contributions, table):
+    followups = {(row["ticker"], row["original_entry"]): row for row in table}
+    episodes, attribution = [], []
+    for rank, episode in enumerate(sorted(drawdown_episodes(daily), key=lambda row: row.depth), 1):
+        episodes.append((rank, episode.peak, episode.trough, episode.recovery, episode.depth))
+        moves = defaultdict(float)
+        for day, daily_moves in contributions.items():
+            if episode.peak < day <= episode.trough:
+                for trade, amount in daily_moves.items():
+                    moves[trade] += amount / episode.peak_equity
+        for trade, impact in sorted(moves.items(), key=lambda item: (item[1], item[0].ticker, item[0].entry)):
+            next_row = followups[trade.ticker, trade.entry]
+            attribution.append((
+                rank, trade.ticker, trade.entry, impact, trade.stock_return,
+                next_row["next_report"], next_row.get("next_return"), next_row.get("fresh_alert_status"),
+            ))
+    return episodes, attribution
+
+
 def select_events(rows):
     events = []
     for row in rows:
@@ -183,9 +227,12 @@ def portfolio_comparison(events, followups, table, sessions, paths):
         ("Require positive 20-session relative return",
          [trade for trade in momentum_known if momentum[trade.ticker, trade.entry] > 0], 1.0),
     )
-    results, trace = [], []
+    results, trace, episodes, attribution = [], [], [], []
     for label, trades, weight in plans:
-        daily = list(portfolio(dict.fromkeys(trades, weight), marks, sessions))
+        contributions = {} if label == "Original equal split" else None
+        daily = list(portfolio(dict.fromkeys(trades, weight), marks, sessions, contributions=contributions))
+        if contributions is not None:
+            episodes, attribution = drawdown_attribution(daily, contributions, table)
         trace.extend((label, *row) for row in daily)
         count, total, drawdown, exposure, _ = metrics(daily, trades, sessions[0], sessions[-1])
         peak, peak_day, worst, dd_start, dd_end = 1.0, sessions[0], 0.0, None, None
@@ -200,7 +247,7 @@ def portfolio_comparison(events, followups, table, sessions, paths):
             if dd_start and trade.entry < dd_end and trade.exit > dd_start and trade.stock_return < 0
         )
         results.append((label, count, total, drawdown, exposure, dd_start, dd_end, contributors))
-    return results, trace
+    return results, trace, episodes, attribution
 
 
 def summarized(label, rows):
@@ -215,13 +262,18 @@ def summarized(label, rows):
     )
 
 
-def write_report(output, events, table, results, trace):
+def write_report(output, events, table, results, trace, episodes, attribution):
     write_records(output / "earnings_pairs.csv", FIELDS, table)
     write_csv(output / "daily.csv", ("strategy", "date", "equity", "exposure", "positions", "normalized"), trace)
     write_csv(output / "portfolios.csv", (
         "strategy", "trades", "total_return", "max_drawdown", "mean_invested_exposure",
         "drawdown_start", "drawdown_end", "losing_trades_in_drawdown",
     ), results)
+    write_csv(output / "drawdowns.csv", ("rank", "peak", "trough", "recovery", "depth"), episodes)
+    write_csv(output / "drawdown_attribution.csv", (
+        "rank", "ticker", "entry", "portfolio_contribution", "original_trade_return",
+        "next_earnings", "next_trade_return", "fresh_alert_status",
+    ), attribution)
     losers = [row for row in table if row["original_return"] < 0]
     losses_with_fresh = [row for row in losers if row.get("fresh_alert_status") == "Fresh EDGAR alert"]
     losses_without_fresh = [row for row in losers if row.get("fresh_alert_status") == "No fresh EDGAR alert"]
@@ -273,6 +325,22 @@ def write_report(output, events, table, results, trace):
         _, _, _, _, _, start, end, contributors = results[0]
         lines.append(f"Original portfolio drawdown ran from {start} to {end}. Losing trades during it: {contributors}.")
     lines += [
+        "", "## Individual portfolio drawdown episodes", "",
+        "Each episode ends when equity regains its prior peak. Drivers are ranked by actual contribution "
+        "to equity from peak to trough. Next return is the separate short trade around the following earnings.",
+        "", "| Peak | Trough | Drawdown | Recovery | Biggest negative drivers and their next return |",
+        "|---|---|---:|---|---|",
+    ]
+    drivers = defaultdict(list)
+    for rank, ticker, _, impact, _, _, next_return, fresh in attribution:
+        if impact < 0:
+            refresh = "; fresh alert" if fresh == "Fresh EDGAR alert" else ""
+            drivers[rank].append(f"{ticker} ({impact * 100:+.2f} pp; next {format_percent(next_return)}{refresh})")
+    for rank, peak, trough, recovery, depth in episodes[:8]:
+        detail = ", ".join(drivers[rank][:3])
+        lines.append(f"| {peak} | {trough} | {format_percent(depth)} | {recovery or 'Open'} | {detail} |")
+    lines.append("")
+    lines += [
         "The 8-K date remains an earnings proxy. Verify announced dates before attempting to trade these windows.",
         "The result describes this already-seen VGT sample. A bounce at the next earnings cannot change "
         "an original loss already realized.", "",
@@ -294,9 +362,9 @@ def main():
         events, Edgar(sec_client(args.cache / "edgar")), load_saved_counts(args.source / "counts.csv"), settings,
         lambda ticker, start, end: adjusted_closes(ticker, start, end, args.cache / "prices"),
     )
-    result, trace = portfolio_comparison(events, followups, table, sessions, paths)
+    result, trace, episodes, attribution = portfolio_comparison(events, followups, table, sessions, paths)
     args.output.mkdir(parents=True, exist_ok=True)
-    write_report(args.output, events, table, result, trace)
+    write_report(args.output, events, table, result, trace, episodes, attribution)
     return 0 if followups else 1
 
 

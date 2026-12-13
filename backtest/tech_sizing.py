@@ -123,7 +123,7 @@ def load_marks(trades, sessions, get_prices):
     return marks, missing
 
 
-def portfolio(targets, marks, sessions):
+def portfolio(targets, marks, sessions, *, contributions=None):
     """Rebalance at each session close. The new target takes effect on the next return."""
     starting, ending = defaultdict(list), defaultdict(list)
     for trade in targets:
@@ -133,9 +133,11 @@ def portfolio(targets, marks, sessions):
     equity = 1.0
     for day in sessions:
         if weights:
-            daily_return = sum(weight * (marks[trade][day] / marks[trade][previous] - 1)
-                               for trade, weight in weights.items())
-            equity *= 1 + daily_return
+            moves = {trade: weight * (marks[trade][day] / marks[trade][previous] - 1)
+                     for trade, weight in weights.items()}
+            if contributions is not None:
+                contributions[day] = {trade: equity * move for trade, move in moves.items()}
+            equity *= 1 + sum(moves.values())
         for trade in ending[day]:
             del active[trade]
         for trade in starting[day]:

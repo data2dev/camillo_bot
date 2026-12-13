@@ -3,8 +3,11 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from backtest.tech_sizing import Trade
-from backtest.vgt_next_earnings import Event, fresh_signal, next_report, next_trade, pre_entry_relative_return
+from backtest.tech_sizing import Trade, portfolio
+from backtest.vgt_next_earnings import (
+    Event, drawdown_attribution, drawdown_episodes, fresh_signal, next_report, next_trade,
+    pre_entry_relative_return,
+)
 
 ORIGINAL = date(2025, 3, 3)
 SIGNAL = date(2025, 2, 1)
@@ -46,3 +49,27 @@ class NextEarningsTest(unittest.TestCase):
         benchmark = dict.fromkeys(sessions, 100)
         stock = {**benchmark, sessions[-2]: 110, sessions[-1]: 25}
         self.assertAlmostEqual(pre_entry_relative_return(sessions[-1], sessions, stock, benchmark), 0.10)
+
+    def test_drawdowns_end_on_recovery_and_keep_open_episodes(self):
+        dates = [ORIGINAL + timedelta(days=n) for n in range(7)]
+        daily = list(zip(dates, [1, 0.9, 0.8, 0.9, 1, 1.1, 1]))
+        first, second = drawdown_episodes(daily)
+        self.assertEqual((first.peak, first.trough, first.recovery), (dates[0], dates[2], dates[4]))
+        self.assertAlmostEqual(first.depth, -0.20)
+        self.assertEqual((second.peak, second.trough, second.recovery), (dates[5], dates[6], None))
+
+    def test_attribution_sums_to_decline_and_includes_positive_offsets(self):
+        enter, trough, exit_day = [ORIGINAL + timedelta(days=n) for n in range(3)]
+        loser = Trade("ABC", enter, exit_day, 20e9, -0.1)
+        gainer = Trade("XYZ", enter, exit_day, 20e9, 0.1)
+        marks = {loser: {enter: 1, trough: 0.8, exit_day: 0.9},
+                 gainer: {enter: 1, trough: 1.1, exit_day: 1.1}}
+        contributions = {}
+        daily = list(portfolio({loser: 1, gainer: 1}, marks, [enter, trough, exit_day],
+                               contributions=contributions))
+        followups = [{"ticker": trade.ticker, "original_entry": enter, "next_report": None}
+                     for trade in marks]
+        episodes, attribution = drawdown_attribution(daily, contributions, followups)
+        self.assertEqual([row[1] for row in attribution], ["ABC", "XYZ"])
+        self.assertAlmostEqual(episodes[0][-1], -0.05)
+        self.assertAlmostEqual(sum(row[3] for row in attribution), episodes[0][-1])
