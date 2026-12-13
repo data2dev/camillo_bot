@@ -99,6 +99,38 @@ jobs:
               annotation = chunk.replace("%", "%25").replace("\n", "%0A")
               print(f"::notice title=Trends earnings inputs {start:03d}::{annotation}")
           PY
+      - name: Check Mattel earnings release sources
+        if: inputs.cohort == 'trends_products'
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: |
+          python - <<'PY'
+          import html
+          import os
+          import re
+          from urllib.request import Request, urlopen
+
+          base = "https://www.sec.gov/Archives/edgar/data/63276/000162828023025710/"
+          sources = (
+              base + "0001628280-23-025710.txt",
+              "https://corporate.mattel.com/news/mattel-reports-second-quarter-2023-financial-results",
+              "https://corporate.mattel.com/news/mattel-to-release-second-quarter-2023-financial-results",
+          )
+          agent = f"Camillo Bot Research {os.environ['SEC_CONTACT_EMAIL']}"
+          for url in sources:
+              try:
+                  with urlopen(Request(url, headers={"User-Agent": agent}), timeout=15) as response:
+                      page = response.read().decode(errors="replace")
+              except OSError as error:
+                  print(url, error)
+                  continue
+              text = html.unescape(re.sub(r"<[^>]+>", " ", page))
+              text = re.sub(r"\s+", " ", text)
+              print(url)
+              pattern = r"after (?:the )?(?:market|close)|july\s+26,?\s+2023|4:0[0-9]\s*p\.?m\.?|item\s+2\.02"
+              for match in list(re.finditer(pattern, text, flags=re.IGNORECASE))[:15]:
+                  print(text[max(0, match.start() - 130):match.end() + 200])
+          PY
       - uses: actions/upload-artifact@v6
         with:
           name: trends-earnings-inputs
