@@ -57,6 +57,10 @@ on:
         description: Compare growth thresholds by size for the VGT cohort
         type: boolean
         default: false
+      case_tickers:
+        description: Optional comma-separated VGT tickers for a filing and price review
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -94,9 +98,13 @@ jobs:
         env:
           SOURCE: ${{ inputs.tech_sizing_source }}
           COHORT: ${{ inputs.cohort }}
+          CASE_TICKERS: ${{ inputs.case_tickers }}
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: |
-          if [ "$COHORT" = vgt_next_earnings ]; then
+          if [ "$COHORT" = vgt_next_earnings ] && [ -n "$CASE_TICKERS" ]; then
+            command=(python -m backtest.vgt_earnings_case --source data/backtest/tech-sizing-source
+              --tickers "$CASE_TICKERS")
+          elif [ "$COHORT" = vgt_next_earnings ]; then
             command=(python -m backtest.vgt_next_earnings --source data/backtest/tech-sizing-source)
           else
             command=(python -m backtest.tech_sizing --trades data/backtest/tech-sizing-source/trades.csv
