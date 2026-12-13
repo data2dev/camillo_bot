@@ -1,9 +1,11 @@
 import csv
 from collections import Counter, defaultdict
 from pathlib import Path
+from shutil import copyfile
 from statistics import mean, median
 
 from backtest.report import format_percent, write_csv
+from backtest.sector_research import historical_exclusions, load_sahm_series, research_report
 from backtest.sp500_scan import (
     COVERAGE_FIELDS, THRESHOLD_TRADE_FIELDS, TRADE_FIELDS, VGT_THRESHOLDS, exit_rule_name,
 )
@@ -229,7 +231,7 @@ def threshold_report(output, trades, years):
     return [*lines, ""]
 
 
-def combine(inputs: Path, output: Path, expected, config, pilot, threshold_grid=False):
+def combine(inputs: Path, output: Path, expected, config, pilot, threshold_grid=False, macro_series=None):
     output.mkdir(parents=True, exist_ok=True)
     coverage, trades, counts = [], [], []
     grid = []
@@ -261,6 +263,8 @@ def combine(inputs: Path, output: Path, expected, config, pilot, threshold_grid=
             **{field: row[field] for field in COVERAGE_FIELDS if field in row},
             "eligibility": "unknown", "signal_status": "unscanned", "detail": "Shard output not available",
         })
+    if macro_series is not None:
+        trades, exclusions = historical_exclusions(coverage, trades, config)
     trades = list(deduplicate_trades(trades))
     for filename, columns, records in (
         ("coverage.csv", COVERAGE_FIELDS, sorted(coverage, key=lambda row: (row["month"], row["ticker"]))),
@@ -377,5 +381,12 @@ def combine(inputs: Path, output: Path, expected, config, pilot, threshold_grid=
                   "derived from Wikipedia.", ""]
     if threshold_grid:
         lines += threshold_report(output, grid, sorted({row["month"][:4] for row in expected}))
+    if macro_series is not None:
+        lines += research_report(output, coverage, trades, load_sahm_series(macro_series), config["research"], exclusions)
+        snapshot = output / "sahm_realtime.csv"
+        if macro_series.resolve() != snapshot.resolve():
+            copyfile(macro_series, snapshot)
     (output / "report.md").write_text("\n".join(lines), encoding="utf-8")
     print(f"{stage}: {len(coverage)} issuer-months, {signals} known signals, {scored} priced")
+    if macro_series is not None and (missing or not scanned):
+        raise ValueError("Research report is incomplete. Check missing shards and eligible SEC coverage.")

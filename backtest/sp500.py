@@ -26,6 +26,7 @@ PILOTS = {
     "sp500": {"ADI", "APH", "CDW", "FIS", "GEN", "STX"},
     "nasdaq100": {"ADI", "CDW", "MELI", "MRVL", "STX", "WBD"},
     "vgt": {"AAPL", "ADI", "APH", "CDW", "IBM", "MRVL", "STX", "ZBRA"},
+    "sp500_research": {"ADI", "CAT", "CEG", "ETN", "VRT", "VST"},
 }
 
 
@@ -112,7 +113,7 @@ def execute_shard(args, config, settings):
 def main():
     parser = argparse.ArgumentParser(description="Run historical index SEC signals and score the pre-earnings entry.")
     parser.add_argument("--config", type=Path, default=Path("config"))
-    parser.add_argument("--index", choices=("sp500", "nasdaq100", "vgt"), default="sp500")
+    parser.add_argument("--index", choices=PILOTS, default="sp500")
     subparsers = parser.add_subparsers(dest="command", required=True)
     build = subparsers.add_parser("prepare")
     build.add_argument("--output", type=Path, required=True)
@@ -131,13 +132,25 @@ def main():
     report.add_argument("--output", type=Path, required=True)
     report.add_argument("--pilot", action="store_true")
     report.add_argument("--threshold-grid", action="store_true")
+    report.add_argument("--macro-series", type=Path, help="FRED SAHMREALTIME CSV for sp500_research")
     args = parser.parse_args()
     if getattr(args, "threshold_grid", False) and args.index != "vgt":
         parser.error("--threshold-grid requires --index vgt")
+    if args.command == "combine" and (args.index == "sp500_research") != bool(args.macro_series):
+        parser.error("--macro-series is required for sp500_research combine only")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     with (args.config / "sp500.yaml").open(encoding="utf-8") as source:
         config = yaml.safe_load(source)
-    if args.index != "sp500":
+    if args.index == "sp500_research":
+        with (args.config / "sp500_research.yaml").open(encoding="utf-8") as source:
+            research_config = yaml.safe_load(source)
+        config["metadata"] = research_config.pop("earlier_metadata") + config["metadata"]
+        config["share_snapshots"].update(research_config.pop("share_snapshots"))
+        # The early exclusions are derived from the completed January cap snapshot.
+        for year in config["share_snapshots"].keys() - config["exclude_ciks"].keys():
+            config["exclude_ciks"][year] = []
+        config.update(research_config)
+    elif args.index != "sp500":
         with (args.config / f"{args.index}.yaml").open(encoding="utf-8") as source:
             config.update(yaml.safe_load(source))
     if args.command == "prepare":
@@ -147,7 +160,7 @@ def main():
             str(int(row["cik"])): row["term"]
             for group in cohorts.values() for row in group if "cik" in row
         }
-        if args.index == "sp500":
+        if args.index in {"sp500", "sp500_research"}:
             count = prepare(config, args.output, args.shards, overrides)
         else:
             build = prepare_nasdaq if args.index == "nasdaq100" else prepare_vgt
@@ -163,7 +176,7 @@ def main():
         execute_shard(args, config, settings)
     else:
         expected = [row for row in read_csv(args.universe) if not args.pilot or row["ticker"] in PILOTS[args.index]]
-        combine(args.inputs, args.output, expected, config, args.pilot, args.threshold_grid)
+        combine(args.inputs, args.output, expected, config, args.pilot, args.threshold_grid, args.macro_series)
 
 
 if __name__ == "__main__":

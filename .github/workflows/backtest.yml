@@ -16,6 +16,7 @@ on:
           - large
           - large_fresh
           - sp500
+          - sp500_research
           - nasdaq100
           - vgt
       sp500_pilot:
@@ -23,7 +24,7 @@ on:
         type: boolean
         default: false
       reuse_sp500_counts_run:
-        description: Optional S&P 500 report run ID for reusing matching Nasdaq-100 SEC counts
+        description: Optional S&P 500 report run ID for reusing matching SEC counts
         type: string
         required: false
       resume_run:
@@ -44,12 +45,12 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ contains(fromJSON('["sp500","nasdaq100","vgt"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  group: ${{ contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
   sec:
-    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\"]'), inputs.cohort)"
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -119,7 +120,7 @@ jobs:
           path: data/backtest/sec/
           if-no-files-found: ignore
   sp500_universe:
-    if: contains(fromJSON('["sp500","nasdaq100","vgt"]'), inputs.cohort) && !inputs.replay_inputs
+    if: contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && !inputs.replay_inputs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -212,7 +213,7 @@ jobs:
           name: ${{ inputs.cohort }}-universe
           path: data/backtest/sp500/input
       - uses: actions/download-artifact@v6
-        if: (inputs.cohort == 'nasdaq100' || inputs.cohort == 'vgt') && (inputs.resume_run != '' || inputs.reuse_sp500_counts_run != '')
+        if: (inputs.cohort == 'nasdaq100' || inputs.cohort == 'vgt' || inputs.cohort == 'sp500_research') && (inputs.resume_run != '' || inputs.reuse_sp500_counts_run != '')
         with:
           name: ${{ inputs.resume_run != '' && format('{0}-backtest', inputs.cohort) || 'sp500-backtest' }}
           path: data/backtest/sp500/previous
@@ -246,7 +247,7 @@ jobs:
           path: data/backtest/sp500/shard/
           if-no-files-found: ignore
   sp500_report:
-    if: always() && !cancelled() && contains(fromJSON('["sp500","nasdaq100","vgt"]'), inputs.cohort) && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
+    if: always() && !cancelled() && contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
     needs: [sp500_universe, sp500_scan]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -275,15 +276,35 @@ jobs:
           path: data/backtest/sp500/shards
           run-id: ${{ inputs.replay_inputs && inputs.resume_run || github.run_id }}
           github-token: ${{ github.token }}
+      - name: Download saved Sahm indicator
+        if: inputs.cohort == 'sp500_research' && inputs.replay_inputs
+        uses: actions/download-artifact@v6
+        with:
+          name: sp500_research-backtest
+          path: ${{ runner.temp }}/research-replay
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Fetch real-time Sahm series from FRED
+        if: inputs.cohort == 'sp500_research' && !inputs.replay_inputs
+        run: |
+          curl --fail --silent --show-error --location --max-time 60 --retry 3 \
+            'https://fred.stlouisfed.org/graph/fredgraph.csv?id=SAHMREALTIME&cosd=2019-11-01' \
+            --output "$RUNNER_TEMP/sahm_realtime.csv"
       - name: Combine results and coverage
         env:
           INDEX: ${{ inputs.cohort }}
           PILOT: ${{ inputs.sp500_pilot }}
           THRESHOLD_GRID: ${{ inputs.cohort == 'vgt' && inputs.vgt_threshold_grid }}
+          REPLAY_INPUTS: ${{ inputs.replay_inputs }}
         run: |
           options=()
           if [ "$PILOT" = true ]; then options+=(--pilot); fi
           if [ "$THRESHOLD_GRID" = true ]; then options+=(--threshold-grid); fi
+          if [ "$INDEX" = sp500_research ]; then
+            macro="$RUNNER_TEMP/sahm_realtime.csv"
+            if [ "$REPLAY_INPUTS" = true ]; then macro="$RUNNER_TEMP/research-replay/sahm_realtime.csv"; fi
+            options+=(--macro-series "$macro")
+          fi
           mkdir -p data/backtest/sp500/shards
           python -m backtest.sp500 --index "$INDEX" combine --universe data/backtest/sp500/universe/universe.csv \
             --inputs data/backtest/sp500/shards --output data/backtest/sp500/results "${options[@]}"
@@ -296,8 +317,11 @@ jobs:
 
           text = Path("data/backtest/sp500/results/report.md").read_text()
           body, _, grid = text.partition("\n## Growth thresholds by market cap\n")
+          body, _, research = body.partition("\n## Sector transfer and economic regimes\n")
           overview, _, caps = body.partition("\n## VGT returns by market cap\n")
           sections = [(overview.splitlines()[0].removeprefix("# "), overview)]
+          if research:
+              sections.append(("Sector transfer and economic regimes", research))
           if caps:
               sections.append(("VGT returns by market cap", caps))
           if grid:
