@@ -224,6 +224,9 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
         ]
     if config.get("fund_ticker"):
         checks = write_market_caps(output, coverage)
+        unresolved = Counter(
+            (row["ticker"], row["detail"]) for row in coverage if row["eligibility"] == "unknown"
+        )
         lines += [
             "The universe uses the latest Vanguard N-PORT portfolio publicly filed by each "
             "signal date, with Alphabet and Meta added before the ten-issuer exclusion.",
@@ -238,6 +241,13 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
               for year, known, tickers in checks),
             "",
         ]
+        if unresolved:
+            lines += ["### Other unscanned rows", ""]
+            lines += [
+                f"- {ticker}, {count} issuer-months. {detail}"
+                for (ticker, detail), count in unresolved.most_common(10)
+            ]
+            lines.append("")
     elif no_cap_floor:
         lines += [
             "Monthly membership matched the pinned historical reconstructions from "
