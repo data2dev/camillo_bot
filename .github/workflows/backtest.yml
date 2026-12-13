@@ -139,10 +139,31 @@ jobs:
                   if len((sections[-1] + line).encode("utf-8")) > 3200:
                       sections.append("")
                   sections[-1] += line + "\n"
-          for number, value in enumerate(sections, 1):
+          for number, value in enumerate(sections[:8], 1):
               if value:
                   escaped = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::notice title=Filing audit {number}::{escaped}")
+          Path("data/backtest/filing-audit/remaining_excerpts.txt").write_text(
+              "\n".join(sections[8:]), encoding="utf-8"
+          )
+          PY
+      - name: Publish remaining holdout filing excerpts
+        if: inputs.filing_holdout && hashFiles('data/backtest/filing-audit/remaining_excerpts.txt') != ''
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("data/backtest/filing-audit/remaining_excerpts.txt")
+          chunk, number = "", 9
+          for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
+              if len((chunk + line).encode("utf-8")) > 3200:
+                  escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::notice title=Filing audit {number}::{escaped}")
+                  chunk, number = "", number + 1
+              chunk += line
+          if chunk.strip():
+              escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=Filing audit {number}::{escaped}")
           PY
       - name: Compare trades against frozen filing labels
         if: inputs.replay_inputs && inputs.filing_holdout && hashFiles('config/industrial_confirmation_labels.csv') != ''
