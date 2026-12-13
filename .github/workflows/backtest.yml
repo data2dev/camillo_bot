@@ -12,6 +12,7 @@ on:
           - expanded
           - youtube
           - trends
+          - trends_products
       youtube_replay_run:
         description: Optional earlier YouTube run ID for replaying its saved inputs
         required: false
@@ -62,7 +63,7 @@ jobs:
           path: data/backtest/sec/
           if-no-files-found: ignore
   trends:
-    if: inputs.cohort == 'trends'
+    if: inputs.cohort == 'trends' || inputs.cohort == 'trends_products'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -76,7 +77,13 @@ jobs:
       - name: Collect public earnings and price inputs
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
-        run: python -m backtest.trends collect > "$RUNNER_TEMP/trends-events.csv"
+          BACKTEST_COHORT: ${{ inputs.cohort }}
+        run: |
+          options=()
+          if [[ "$BACKTEST_COHORT" == trends_products ]]; then
+              options+=(--products)
+          fi
+          python -m backtest.trends collect "${options[@]}" > "$RUNNER_TEMP/trends-events.csv"
       - name: Publish earnings inputs
         run: |
           python - <<'PY'
