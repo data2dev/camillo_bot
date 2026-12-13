@@ -72,23 +72,43 @@ jobs:
           echo 'Set resume_run to a completed sp500_research study run.' >&2
           exit 1
       - uses: actions/download-artifact@v6
+        if: '!inputs.replay_inputs'
         with:
           name: sp500_research-backtest
           path: data/backtest/filing-source
           run-id: ${{ inputs.resume_run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        if: inputs.replay_inputs
+        with:
+          name: industrial-filing-audit
+          path: data/backtest/filing-audit
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
       - name: Collect filing context for industrial signals
+        if: '!inputs.replay_inputs'
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
           PILOT: ${{ inputs.sp500_pilot }}
         run: |
           max_events=50
           if [ "$PILOT" = true ]; then max_events=8; fi
-          python -m backtest.filing_audit --trades data/backtest/filing-source/trades.csv \
-            --output data/backtest/filing-audit --max-events "$max_events"
+          if python -m backtest.filing_audit --trades data/backtest/filing-source/trades.csv \
+            --output data/backtest/filing-audit --max-events "$max_events" > "$RUNNER_TEMP/audit.log" 2>&1; then
+            cat "$RUNNER_TEMP/audit.log"
+          else
+            cat "$RUNNER_TEMP/audit.log"
+            detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/audit.log" | tail -n 1)
+            printf '::error title=Filing audit stopped::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
       - name: Publish filing audit summary
-        if: always() && !cancelled() && hashFiles('data/backtest/filing-audit/report.md') != ''
+        if: always() && !cancelled()
         run: |
+          if [ ! -f data/backtest/filing-audit/report.md ]; then
+            find data/backtest/filing-audit -maxdepth 1 -type f -printf '::notice title=Partial audit file::%f\n'
+            exit 1
+          fi
           cat data/backtest/filing-audit/report.md >> "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
           from pathlib import Path
