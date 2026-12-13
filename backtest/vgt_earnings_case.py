@@ -3,9 +3,10 @@
 import argparse
 import re
 from datetime import date, datetime, timedelta
+from html.parser import HTMLParser
 from itertools import islice
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 from backtest.filing_audit import decode_filing
@@ -24,9 +25,46 @@ FOCUS = re.compile(
     r"annual recurring revenue|total revenue (?:was|is expected)|"
     r"subscription (?:and support )?revenue|financial outlook|"
     r"revenue (?:was|is expected|between)|raising|lowering|revising|"
-    r"tariff|export (?:control|restrict|licens)|headwinds?|demand|guidance|sales cycle",
+    r"tariff|export (?:control|restrict|licens)|headwinds?|demand|guidance|sales cycle|"
+    r"(?:expects|expect) (?:adjusted|revenue|sales)|succession|chief executive officer|"
+    r"net retention|remaining performance obligations",
     re.I,
 )
+
+
+class ExhibitLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.href = None
+        self.text = []
+        self.names = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.href = dict(attrs).get("href")
+            self.text = []
+
+    def handle_data(self, data):
+        if self.href:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.href:
+            label = " ".join(" ".join(self.text).split())
+            if re.search(r"\b99\s*[.\-]\s*1\b|earnings release|press release", label, re.I):
+                self.names.append(unquote(urlsplit(self.href).path.rsplit("/", 1)[-1]))
+            self.href = None
+
+
+def release_document(client, root, primary, archive_names):
+    exhibits = sorted(name for name in archive_names if EXHIBIT.search(name))
+    if exhibits:
+        return exhibits[0]
+    parser = ExhibitLinks()
+    parser.feed(client.get(f"{root}/{quote(primary)}", decode=lambda response: response.read().decode(
+        "utf-8", errors="replace",
+    )))
+    return next((name for name in parser.names if name in archive_names), primary)
 
 
 def reports_on(submissions, client, day):
@@ -63,9 +101,8 @@ def release(client, cik, day, *, excerpt_limit=12):
     accepted_at = datetime.fromisoformat(accepted.replace("Z", "+00:00")).astimezone(ET)
     root = f"{ARCHIVE}/{int(cik)}/{accession.replace('-', '')}"
     paths = client.get(f"{root}/index.json")["directory"]["item"]
-    exhibits = [item["name"] for item in paths if EXHIBIT.search(item["name"])
-                and re.fullmatch(r"[\w.-]+\.html?", item["name"], re.I)]
-    url = f"{root}/{quote(exhibits[0] if exhibits else primary)}"
+    names = {item["name"] for item in paths if re.fullmatch(r"[\w.-]+\.html?", item["name"], re.I)}
+    url = f"{root}/{quote(release_document(client, root, primary, names))}"
     text = client.get(url, decode=decode_filing)
     lines = [f"- {day}. 8-K accepted {accepted_at:%Y-%m-%d %H:%M %Z}. [SEC earnings filing]({url})"]
     lines.extend(f"  - {line}" for line in islice(filing_excerpt(text), excerpt_limit))

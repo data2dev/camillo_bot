@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
+from unittest.mock import Mock
 
-from backtest.vgt_earnings_case import filing_excerpt, reports_on
+from backtest.vgt_earnings_case import filing_excerpt, release_document, reports_on
 
 
 class EarningsCaseTest(unittest.TestCase):
@@ -18,3 +19,9 @@ class EarningsCaseTest(unittest.TestCase):
         }
         self.assertEqual(reports_on({"filings": {"recent": recent, "files": []}}, None, date(2025, 3, 6)),
                          [("b", "22:00", "b.htm")])
+
+    def test_exhibit_99_1_can_have_an_arbitrary_filename(self):
+        client = Mock()
+        client.get.return_value = '<a href="missing.htm">99.1</a><a href="example.htm"><b>99.1</b></a>'
+        self.assertEqual(release_document(client, "https://example.com", "main.htm", {"example.htm"}),
+                         "example.htm")
