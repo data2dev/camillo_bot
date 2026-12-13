@@ -32,7 +32,11 @@ on:
         type: string
         required: false
       replay_inputs:
-        description: Replay input CSVs from that run without contacting providers
+        description: Replay saved inputs without rescanning
+        type: boolean
+        default: false
+      refresh_macro_for_replay:
+        description: Fetch FRED data when the saved research run has no report
         type: boolean
         default: false
       vgt_threshold_grid:
@@ -277,7 +281,7 @@ jobs:
           run-id: ${{ inputs.replay_inputs && inputs.resume_run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Download saved Sahm indicator
-        if: inputs.cohort == 'sp500_research' && inputs.replay_inputs
+        if: inputs.cohort == 'sp500_research' && inputs.replay_inputs && !inputs.refresh_macro_for_replay
         uses: actions/download-artifact@v6
         with:
           name: sp500_research-backtest
@@ -285,7 +289,7 @@ jobs:
           run-id: ${{ inputs.resume_run }}
           github-token: ${{ github.token }}
       - name: Fetch real-time Sahm series from FRED
-        if: inputs.cohort == 'sp500_research' && !inputs.replay_inputs
+        if: inputs.cohort == 'sp500_research' && (!inputs.replay_inputs || inputs.refresh_macro_for_replay)
         run: |
           curl --fail --silent --show-error --location --max-time 60 --retry 3 \
             'https://fred.stlouisfed.org/graph/fredgraph.csv?id=SAHMREALTIME&cosd=2019-11-01' \
@@ -296,18 +300,32 @@ jobs:
           PILOT: ${{ inputs.sp500_pilot }}
           THRESHOLD_GRID: ${{ inputs.cohort == 'vgt' && inputs.vgt_threshold_grid }}
           REPLAY_INPUTS: ${{ inputs.replay_inputs }}
+          REFRESH_MACRO: ${{ inputs.refresh_macro_for_replay }}
         run: |
           options=()
           if [ "$PILOT" = true ]; then options+=(--pilot); fi
           if [ "$THRESHOLD_GRID" = true ]; then options+=(--threshold-grid); fi
           if [ "$INDEX" = sp500_research ]; then
             macro="$RUNNER_TEMP/sahm_realtime.csv"
-            if [ "$REPLAY_INPUTS" = true ]; then macro="$RUNNER_TEMP/research-replay/sahm_realtime.csv"; fi
+            if [ "$REPLAY_INPUTS" = true ] && [ "$REFRESH_MACRO" != true ]; then
+              macro="$RUNNER_TEMP/research-replay/sahm_realtime.csv"
+            fi
             options+=(--macro-series "$macro")
           fi
           mkdir -p data/backtest/sp500/shards
-          python -m backtest.sp500 --index "$INDEX" combine --universe data/backtest/sp500/universe/universe.csv \
-            --inputs data/backtest/sp500/shards --output data/backtest/sp500/results "${options[@]}"
+          if python -m backtest.sp500 --index "$INDEX" combine --universe data/backtest/sp500/universe/universe.csv \
+            --inputs data/backtest/sp500/shards --output data/backtest/sp500/results "${options[@]}" \
+            > "$RUNNER_TEMP/combine.log" 2>&1; then
+            cat "$RUNNER_TEMP/combine.log"
+          else
+            cat "$RUNNER_TEMP/combine.log"
+            detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/combine.log" | tail -n 1)
+            printf '::error title=Index report failed::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
+      - name: Publish report summary
+        if: always() && !cancelled() && hashFiles('data/backtest/sp500/results/report.md') != ''
+        run: |
           if [ -f data/backtest/sp500/universe/fund_holdings.csv ]; then
             cp data/backtest/sp500/universe/fund_holdings.csv data/backtest/sp500/results/fund_holdings.csv
           fi
@@ -331,7 +349,8 @@ jobs:
               print(f"::notice title={title}::{escaped}")
           PY
       - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
         with:
           name: ${{ inputs.cohort }}-backtest
           path: data/backtest/sp500/results/
-          if-no-files-found: error
+          if-no-files-found: ignore
