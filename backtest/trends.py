@@ -24,6 +24,10 @@ PRODUCT_EVENTS = {
 }
 START = date(2022, 1, 1)
 EASTERN = ZoneInfo("America/New_York")
+# Item 2.02 and Exhibit 99.1 date this earnings release July 26 despite the
+# earlier report date on the cover page of this multi-item filing.
+# https://www.sec.gov/Archives/edgar/data/63276/000162828023025710/matq22023exhibit991.htm
+CONFIRMED_RELEASES = {"0001628280-23-025710": "2023-07-26"}
 
 
 def collect(end, cache, products=False):
@@ -80,7 +84,8 @@ def read_months(path, term):
 
 def reaction_timing(row):
     # A delayed filing does not establish the public announcement time.
-    if row["report_date"] != row["filing"]:
+    release_date = CONFIRMED_RELEASES.get(row["accession"], row["report_date"])
+    if release_date != row["filing"]:
         return None
     accepted = datetime.fromisoformat(row["accepted"].replace("Z", "+00:00")).astimezone(EASTERN)
     if accepted.date().isoformat() != row["filing"]:
