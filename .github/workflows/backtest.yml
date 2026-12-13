@@ -40,6 +40,10 @@ on:
         description: Fetch FRED data when the saved research run has no report
         type: boolean
         default: false
+      filing_holdout:
+        description: Review the unseen 2020–23 industrial filing sample
+        type: boolean
+        default: false
       vgt_threshold_grid:
         description: Compare growth thresholds by size for the VGT cohort
         type: boolean
@@ -90,11 +94,18 @@ jobs:
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
           PILOT: ${{ inputs.sp500_pilot }}
+          HOLDOUT: ${{ inputs.filing_holdout }}
         run: |
           max_events=50
           if [ "$PILOT" = true ]; then max_events=8; fi
+          options=()
+          if [ "$HOLDOUT" = true ]; then
+            max_events=16
+            options+=(--holdout --filings-per-window 8)
+          fi
           if python -m backtest.filing_audit --trades data/backtest/filing-source/trades.csv \
-            --output data/backtest/filing-audit --max-events "$max_events" > "$RUNNER_TEMP/audit.log" 2>&1; then
+            --output data/backtest/filing-audit --max-events "$max_events" "${options[@]}" \
+            > "$RUNNER_TEMP/audit.log" 2>&1; then
             cat "$RUNNER_TEMP/audit.log"
           else
             cat "$RUNNER_TEMP/audit.log"
@@ -104,9 +115,13 @@ jobs:
           fi
       - name: Publish filing audit summary
         if: always() && !cancelled()
+        env:
+          HOLDOUT: ${{ inputs.filing_holdout }}
         run: |
           if [ ! -f data/backtest/filing-audit/report.md ] && [ -f data/backtest/filing-audit/trade_outcomes.csv ]; then
-            python -m backtest.filing_audit --replay --output data/backtest/filing-audit
+            options=()
+            if [ "$HOLDOUT" = true ]; then options+=(--holdout); fi
+            python -m backtest.filing_audit --replay --output data/backtest/filing-audit "${options[@]}"
           fi
           if [ ! -f data/backtest/filing-audit/report.md ]; then
             find data/backtest/filing-audit -maxdepth 1 -type f -printf '::notice title=Partial audit file::%f\n'

@@ -72,10 +72,13 @@ def sample_key(value):
     return hashlib.sha256(value.encode()).hexdigest(), value
 
 
-def sample_events(rows, limit):
+def sample_events(rows, limit, holdout=False):
+    def in_period(day):
+        return "2020-01-01" <= day < "2024-01-01" if holdout else day >= "2024-01-01"
+
     eligible = sorted(
         (row for row in rows if row["status"] == "scored" and row["sector"] == "Industrials"
-         and row["signal_date"] >= "2024-01-01"),
+         and in_period(row["signal_date"])),
         key=lambda row: sample_key(f'{row["cik"]}:{row["signal_date"]}'),
     )
     unique = {}
@@ -119,7 +122,7 @@ def candidates(edgar, term, months, forms):
     return by_accession, sum(totals), truncated
 
 
-def excerpts(text, term, limit=3):
+def excerpts(text, term, limit=3, *, prioritize=False):
     phrase = r"(?<!\w)" + r"\s+".join(map(re.escape, term.split())) + r"(?!\w)"
     matches = []
     seen = set()
@@ -139,15 +142,20 @@ def excerpts(text, term, limit=3):
         cue = next((label for label, pattern in LABELS.items() if re.search(pattern, fragment, re.I)),
                    "Other context")
         matches.append((cue, f"… {fragment} …"))
-        if len(matches) == limit:
+        if not prioritize and len(matches) == limit:
             break
-    return matches
+    if prioritize:
+        matches.sort(key=lambda item: (
+            item[0] == "Commercial activity language",
+            bool(re.search(r"\$\s*\d|\b\d+\s+(?:units|vehicles|engines|systems|aircraft)\b", item[1], re.I)),
+        ), reverse=True)
+    return matches[:limit]
 
 
-def audit(edgar, trades, settings, output, max_events, filings_per_window):
-    events, pool_size = sample_events(trades, max_events)
+def audit(edgar, trades, settings, output, max_events, filings_per_window, holdout=False):
+    events, pool_size = sample_events(trades, max_events, holdout)
     if not events:
-        raise ValueError("The source artifact has no scored Industrials signals in the transfer window")
+        raise ValueError("The source artifact has no scored Industrials signals in the selected window")
     output.mkdir(parents=True, exist_ok=True)
     window_rows, filing_rows = [], []
     archives_denied = False
@@ -157,7 +165,11 @@ def audit(edgar, trades, settings, output, max_events, filings_per_window):
         anchor = date.fromisoformat(event["signal_date"])
         for window, dates in review_windows(anchor, settings["rolling_months"],
                                            settings["persistence_months"]).items():
+            if holdout and window != "Current":
+                continue
             hits, reported_total, truncated = candidates(edgar, event["term"], dates, settings["forms"])
+            if holdout:
+                hits = {accession: hit for accession, hit in hits.items() if target not in hit["ciks"]}
             window_rows.append({
                 **identity, "window": window, "start": dates[0], "end": month_end(dates[-1]),
                 "reported_hits": reported_total, "unique_accessions_on_returned_pages": len(hits),
@@ -178,7 +190,7 @@ def audit(edgar, trades, settings, output, max_events, filings_per_window):
                     filing_rows.append({**row, "status": status})
                     archives_denied = status in {"http_403", "http_429"}
                     continue
-                found = excerpts(text, event["term"])
+                found = excerpts(text, event["term"], limit=1 if holdout else 3, prioritize=holdout)
                 if not found:
                     filing_rows.append({**row, "status": "exact_text_unavailable"})
                 filing_rows.extend({**row, "status": "excerpt", "cue": cue, "excerpt": fragment}
@@ -193,11 +205,11 @@ def audit(edgar, trades, settings, output, max_events, filings_per_window):
     fields = ("ticker", "signal_date", "win", "stock_return", "excess_return")
     write_records(output / "trade_outcomes.csv", fields,
                   [{key: row[key] for key in fields} for row in events])
-    write_report(output, events, pool_size, filing_rows, window_rows)
+    write_report(output, events, pool_size, filing_rows, window_rows, holdout)
     return sum(row["status"] == "excerpt" for row in filing_rows)
 
 
-def write_report(output, events, pool_size, rows, windows):
+def write_report(output, events, pool_size, rows, windows, holdout=False):
     excerpts_by_document = {}
     statuses, cues = Counter(), Counter()
     for row in rows:
@@ -217,8 +229,10 @@ def write_report(output, events, pool_size, rows, windows):
         "Each issuer contributes one alert. Sampling does not use trade returns.",
         f"Monthly hit lists were truncated in {sum(int(row['truncated_months']) for row in windows)} "
         f"of {sum(int(row['months_searched']) for row in windows)} issuer-month searches.",
-        "Each accession contributes one sampled document per issuer and window. Text review uses up to three exact-term "
-        "blocks per document. A filer outside the target issuer is a lead for independent corroboration. Verify "
+        "Each accession contributes one sampled document per issuer and window. "
+        + ("Holdout review samples external filers and exports one prioritized exact-term block per document."
+           if holdout else "Text review uses up to three exact-term blocks per document."),
+        "A filer outside the target issuer is a lead for independent corroboration. Verify "
         "its relationship to the target, the direction of demand and the underlying event before relying on it.", "",
         "| Window | Filer | Retrieval status | Filings |", "|---|---|---|---:|",
         *(f"| {window} | {origin} | {status} | {count} |"
@@ -228,17 +242,30 @@ def write_report(output, events, pool_size, rows, windows):
           for (window, origin, cue), count in sorted(cues.items())), "",
         "## Filing excerpts", "",
     ]
+    if holdout:
+        documents = Counter((ticker, signal, window, status) for
+                            (ticker, signal, window, _), status in {
+                                (row["ticker"], row["signal_date"], row["window"], row["accession"]): row["status"]
+                                for row in rows
+                            }.items())
+        for row in windows:
+            ticker, signal = row["ticker"], row["signal_date"]
+            counts = ", ".join(f"{count} {status}" for (symbol, day, _, status), count in sorted(documents.items())
+                               if (symbol, day) == (ticker, signal)) or "no candidate documents"
+            lines.append(f"- **{ticker} {signal} coverage**: {counts}; "
+                         f"{row['truncated_months']} truncated monthly pages.")
     selected = set()
     for row in rows:
         if row["status"] != "excerpt" or row["window"] != "Current":
             continue
         key = row["ticker"], row["cue"]
-        if key in selected:
+        if not holdout and key in selected:
             continue
         selected.add(key)
         ticker, filed, url = row["ticker"], row["file_date"], row["url"]
         excerpt = row["excerpt"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        lines.append(f"- **{ticker}**, {filed}, {row['origin']}, {row['cue']}. {excerpt} [SEC filing]({url})")
+        identity = f"{ticker} {row['signal_date']}" if holdout else ticker
+        lines.append(f"- **{identity}**, {filed}, {row['origin']}, {row['cue']}. {excerpt} [SEC filing]({url})")
     lines += [
         "", "## Review before comparing returns", "",
         "Label the actual statement as independent demand, adverse demand, routine/ambiguous, or self-reported. "
@@ -257,14 +284,15 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path(".cache/filing-audit"))
     parser.add_argument("--max-events", type=int, choices=range(1, 51), default=8)
     parser.add_argument("--filings-per-window", type=int, choices=range(1, 21), default=6)
+    parser.add_argument("--holdout", action="store_true", help="Audit 2020–23 industrial alerts")
     args = parser.parse_args()
     if args.replay:
         write_report(args.output, read_csv(args.output / "trade_outcomes.csv"), None,
-                     read_csv(args.output / "filing_review.csv"), read_csv(args.output / "windows.csv"))
+                     read_csv(args.output / "filing_review.csv"), read_csv(args.output / "windows.csv"), args.holdout)
         return 0
     count = audit(Edgar(sec_client(args.cache)), read_csv(args.trades),
                   load_section(Path("config/settings.yaml"), "sec"),
-                  args.output, args.max_events, args.filings_per_window)
+                  args.output, args.max_events, args.filings_per_window, args.holdout)
     print(f"Extracted {count} review excerpts")
     return 0 if count else 1
 
