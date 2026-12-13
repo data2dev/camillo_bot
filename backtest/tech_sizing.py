@@ -17,7 +17,7 @@ DISCOVERY_END = date(2026, 7, 31)
 PRIOR_COUNT = 10
 PRIOR_MEAN = 0.015
 PRIOR_VARIANCE = 0.08 ** 2
-FIXED_WEIGHTS = {"Fixed 50%": 0.5, "Fixed one-third": 1 / 3}
+FIXED_WEIGHTS = {"100% equal split": 1.0, "Fixed 50%": 0.5, "Fixed one-third": 1 / 3}
 POLICIES = (*FIXED_WEIGHTS, "Reference Python", "Stated prior", "Prior closes only")
 
 
@@ -37,8 +37,8 @@ def eligible_trade(row):
     )
 
 
-def select_trades(rows):
-    before, after = [], []
+def select_trades(rows, include_discovery=False):
+    before, discovery, after = [], [], []
     for row in rows:
         if not eligible_trade(row):
             continue
@@ -50,10 +50,15 @@ def select_trades(rows):
             raise ValueError(f"Invalid trade dates for {trade.ticker} on {trade.entry}")
         if trade.exit < DISCOVERY_START:
             before.append(trade)
+        elif include_discovery and DISCOVERY_START <= trade.entry and trade.exit <= DISCOVERY_END:
+            discovery.append(trade)
         elif trade.entry > DISCOVERY_END and date.fromisoformat(row["signal_date"]) > DISCOVERY_END:
             after.append(trade)
     result = {}
-    for label, group in (("Before discovery", before), ("After discovery", after)):
+    groups = [("Before discovery", before), ("After discovery", after)]
+    if include_discovery:
+        groups.insert(1, ("Discovery comparator", discovery))
+    for label, group in groups:
         if len(set(group)) != len(group):
             raise ValueError(f"Duplicate trades in {label}")
         result[label] = sorted(group, key=lambda trade: (trade.entry, trade.exit, trade.ticker))
@@ -158,13 +163,15 @@ def metrics(daily, trades, start, end):
     return count, nav - 1, worst, mean(exposure) if exposure else None, capped
 
 
-def write_study(output, rows, get_prices):
-    groups = select_trades(rows)
+def write_study(output, rows, get_prices, *, include_discovery=False, source="sp500_research"):
+    groups = select_trades(rows, include_discovery)
     output.mkdir(parents=True, exist_ok=True)
     daily_rows, weights, coverage, price_rows, results = [], [], [], [], []
     headers = [
         "# Tech position sizing outside the discovery window", "",
-        "Historical S&P 500 Information Technology trades with cap at least $10B and sustained growth at least 1.50×.",
+        ("Historical VGT cohort (including the archived Alphabet and Meta additions)"
+         if source == "vgt" else "Historical S&P 500 Information Technology")
+        + " trades with cap at least $10B and sustained growth at least 1.50×.",
         "The comparison uses the same short earnings hold, daily close marks and zero-leverage overlap rule for all policies.",
         "Gross compounded results assume zero cash interest and no trading costs.",
         "Adaptive weights can use saved returns from earlier unmarked trades after those trades close. "
@@ -185,6 +192,20 @@ def write_study(output, rows, get_prices):
         price_rows.extend((period, t.ticker, t.entry, day, price) for t, path in marks.items() for day, price in path.items())
         if not marks:
             continue
+        average = mean(trade.stock_return for trade in marks)
+        wins = sum(trade.stock_return > 0 for trade in marks)
+        worst_return = min(trade.stock_return for trade in marks)
+        worst_trade_dd = 0
+        for path in marks.values():
+            peak = 1.0
+            for close in path.values():
+                peak = max(peak, close)
+                worst_trade_dd = min(worst_trade_dd, close / peak - 1)
+        headers.append(
+            f"- {period} raw stock outcomes: {wins}/{len(marks)} positive, "
+            f"mean {format_percent(average)}, worst return {format_percent(worst_return)}, "
+            f"worst individual drawdown {format_percent(worst_trade_dd)}."
+        )
         periods = [(period, start, end)]
         if period == "Before discovery" and start < date(2022, 1, 1) <= end:
             periods += [
@@ -219,7 +240,7 @@ def write_study(output, rows, get_prices):
     ]
     (output / "report.md").write_text("\n".join(headers), encoding="utf-8")
     if not results:
-        raise ValueError("No out-of-discovery trades with complete portfolio marks")
+        raise ValueError("No eligible trades with complete portfolio marks")
 
 
 def main():
@@ -227,9 +248,12 @@ def main():
     parser.add_argument("--trades", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache", type=Path, default=Path(".cache/tech-sizing"))
+    parser.add_argument("--include-discovery", action="store_true", help="Add the seen sample as a diagnostic comparator")
+    parser.add_argument("--source", choices=("sp500_research", "vgt"), default="sp500_research")
     args = parser.parse_args()
     write_study(args.output, read_csv(args.trades),
-                lambda ticker, start, end: adjusted_closes(ticker, start, end, args.cache))
+                lambda ticker, start, end: adjusted_closes(ticker, start, end, args.cache),
+                include_discovery=args.include_discovery, source=args.source)
 
 
 if __name__ == "__main__":

@@ -45,6 +45,13 @@ on:
         description: Review the unseen 2020–23 industrial filing sample
         type: boolean
         default: false
+      tech_sizing_source:
+        description: Source artifact for the tech sizing comparison
+        type: choice
+        options:
+          - sp500_research
+          - vgt
+        default: sp500_research
       vgt_threshold_grid:
         description: Compare growth thresholds by size for the VGT cohort
         type: boolean
@@ -55,7 +62,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ inputs.cohort == 'tech_sizing' && 'sec-tech-sizing' || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  group: ${{ inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
@@ -74,18 +81,21 @@ jobs:
       - name: Require a source tech trade study
         if: inputs.resume_run == ''
         run: |
-          echo 'Set resume_run to a completed sp500_research study run.' >&2
+          echo 'Set resume_run to a completed study run matching tech_sizing_source.' >&2
           exit 1
       - uses: actions/download-artifact@v6
         with:
-          name: sp500_research-backtest
+          name: ${{ inputs.tech_sizing_source }}-backtest
           path: data/backtest/tech-sizing-source
           run-id: ${{ inputs.resume_run }}
           github-token: ${{ github.token }}
       - name: Replay calendar-aware position sizes
+        env:
+          SOURCE: ${{ inputs.tech_sizing_source }}
         run: |
           if python -m backtest.tech_sizing --trades data/backtest/tech-sizing-source/trades.csv \
-            --output data/backtest/tech-sizing > "$RUNNER_TEMP/tech-sizing.log" 2>&1; then
+            --output data/backtest/tech-sizing --source "$SOURCE" --include-discovery \
+            > "$RUNNER_TEMP/tech-sizing.log" 2>&1; then
             cat "$RUNNER_TEMP/tech-sizing.log"
           else
             cat "$RUNNER_TEMP/tech-sizing.log"
@@ -101,8 +111,15 @@ jobs:
           from pathlib import Path
 
           report = Path("data/backtest/tech-sizing/report.md").read_text()
-          escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print(f"::notice title=Tech sizing outside discovery::{escaped}")
+          lines = report.splitlines(keepends=True)
+          chunks = [""]
+          for line in lines:
+              if len((chunks[-1] + line).encode("utf-8")) > 3200:
+                  chunks.append("")
+              chunks[-1] += line
+          for index, chunk in enumerate(chunks, 1):
+              escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=Tech sizing results {index}::{escaped}")
           PY
       - uses: actions/upload-artifact@v6
         if: always() && !cancelled()

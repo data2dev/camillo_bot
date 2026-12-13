@@ -20,6 +20,7 @@ class TechSizingTest(unittest.TestCase):
         large = Trade("XL", day(4), day(6), 100e9, 0.4)
         self.assertAlmostEqual(target_weight(large, history, "Stated prior"), 0.5208333333)
         self.assertAlmostEqual(target_weight(large, history, "Prior closes only"), 0.46875)
+        self.assertEqual(target_weight(large, history, "100% equal split"), 1.0)
 
     def test_portfolio_mark_to_market_then_rebalances_and_caps_overlap(self):
         first = Trade("A", day(2), day(5), 10e9, 0.3)
@@ -58,3 +59,11 @@ class TechSizingTest(unittest.TestCase):
             {**row, "signal_date": "2026-08-01", "entry_date": "2026-08-12", "exit_date": "2026-08-14"},
         ])
         self.assertEqual([len(rows) for rows in groups.values()], [1, 1])
+
+    def test_discovery_starts_an_independent_comparison(self):
+        row = {"status": "scored", "sector": "Information Technology", "ticker": "A",
+               "market_cap": "10000000000", "sustained_growth_ratio": "1.50", "stock_return": "0.01",
+               "entry_rule": "before_earnings", "exit_rule": "first_session_after_report",
+               "signal_date": "2024-04-01", "entry_date": "2024-04-22", "exit_date": "2024-04-24"}
+        groups = select_trades([row], include_discovery=True)
+        self.assertEqual([len(group) for group in groups.values()], [0, 1, 0])

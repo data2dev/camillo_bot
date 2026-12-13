@@ -91,9 +91,9 @@ The `sp500_research-backtest` artifact adds `sector_regime_results.csv`, `sector
 
 ### Test technology position sizing outside April 2024–July 2026
 
-Select `tech_sizing` and set `resume_run` to a completed `sp500_research` run. The replay keeps the saved historical S&P 500 Information Technology trades with $10B+ cap, 1.50× sustained growth and the short earnings hold. It uses trades fully closed before April 2024 and, if the source supplies them, trades with signals and entries after July 2026. The two ranges start independently.
+Select `tech_sizing` and set `resume_run` to a completed `sp500_research` run. To check the original VGT comparison, choose `tech_sizing_source=vgt` and use a completed VGT run. The replay keeps trades with $10B+ cap, 1.50× sustained growth and the short earnings hold. The periods start independently. The April 2024–July 2026 period is included as a diagnostic comparison with the earlier and later samples.
 
-Compare fixed 50% sizing, the reference Python sizing, sizing with the stated 8% prior standard deviation and recency by exit date, and that same rule using only earlier session closes. Each portfolio uses the same marked trades. Daily closing exposure is proportionally capped at 100%, with unused capital in cash. The `tech-position-sizing` artifact includes daily equity, target weights, quote coverage and marked prices. Gross numbers exclude costs and cash interest. The two historical subperiods share the same continuous earlier simulation.
+Compare 100% equal split, fixed 50% and one-third sizing, the reference Python sizing, sizing with the stated 8% prior standard deviation and recency by exit date, and that same rule using only earlier session closes. Each portfolio uses the same marked trades. Daily closing exposure is proportionally capped at 100%, with unused capital in cash. The `tech-position-sizing` artifact includes daily equity, target weights, quote coverage and marked prices. Gross numbers exclude costs and cash interest. The two historical subperiods share the same continuous earlier simulation.
 
 ### Review the filings behind industrial alerts
 
