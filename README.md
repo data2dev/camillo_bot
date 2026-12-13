@@ -89,6 +89,12 @@ gh workflow run backtest.yml --ref codex/sec-sector-regime \
 
 The `sp500_research-backtest` artifact adds `sector_regime_results.csv`, `sector_regime_trades.csv`, `early_top_ten.csv` and the FRED input snapshot to the usual coverage and trade CSVs. The report keeps unpriced signals and limited samples visible. Use the current window for discovery and reserve later data for validation before promoting a sector or supplier group to alerts.
 
+### Test technology position sizing outside April 2024–July 2026
+
+Select `tech_sizing` and set `resume_run` to a completed `sp500_research` run. The replay keeps the saved historical S&P 500 Information Technology trades with $10B+ cap, 1.50× sustained growth and the short earnings hold. It uses trades fully closed before April 2024 and, if the source supplies them, trades with signals and entries after July 2026. The two ranges start independently.
+
+Compare fixed 50% sizing, the reference Python sizing, sizing with the stated 8% prior standard deviation and recency by exit date, and that same rule using only earlier session closes. Each portfolio uses the same marked trades. Daily closing exposure is proportionally capped at 100%, with unused capital in cash. The `tech-position-sizing` artifact includes daily equity, target weights, quote coverage and marked prices. Gross numbers exclude costs and cash interest. The two historical subperiods share the same continuous earlier simulation.
+
 ### Review the filings behind industrial alerts
 
 Run **SEC backtest** with `cohort=filing_audit` and `resume_run` set to a completed `sp500_research` run. Enable `sp500_pilot` for a sample of eight issuers. The audit uses one scored alert per issuer from the transfer period. It samples up to six distinct accessions from each of the two comparable periods that feed the signal's monthly checks, using available EDGAR search pages. Selection is deterministic and independent of trade returns.

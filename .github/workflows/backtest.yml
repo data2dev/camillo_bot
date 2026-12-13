@@ -18,6 +18,7 @@ on:
           - sp500
           - sp500_research
           - filing_audit
+          - tech_sizing
           - nasdaq100
           - vgt
       sp500_pilot:
@@ -54,10 +55,61 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  group: ${{ inputs.cohort == 'tech_sizing' && 'sec-tech-sizing' || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
+  tech_sizing:
+    if: inputs.cohort == 'tech_sizing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Require a source tech trade study
+        if: inputs.resume_run == ''
+        run: |
+          echo 'Set resume_run to a completed sp500_research study run.' >&2
+          exit 1
+      - uses: actions/download-artifact@v6
+        with:
+          name: sp500_research-backtest
+          path: data/backtest/tech-sizing-source
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Replay calendar-aware position sizes
+        run: |
+          if python -m backtest.tech_sizing --trades data/backtest/tech-sizing-source/trades.csv \
+            --output data/backtest/tech-sizing > "$RUNNER_TEMP/tech-sizing.log" 2>&1; then
+            cat "$RUNNER_TEMP/tech-sizing.log"
+          else
+            cat "$RUNNER_TEMP/tech-sizing.log"
+            detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/tech-sizing.log" | tail -n 1)
+            printf '::error title=Sizing replay failed::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
+      - name: Publish sizing results
+        if: always() && !cancelled() && hashFiles('data/backtest/tech-sizing/report.md') != ''
+        run: |
+          cat data/backtest/tech-sizing/report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          report = Path("data/backtest/tech-sizing/report.md").read_text()
+          escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::notice title=Tech sizing outside discovery::{escaped}")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: tech-position-sizing
+          path: data/backtest/tech-sizing/
+          if-no-files-found: ignore
   filing_audit:
     if: inputs.cohort == 'filing_audit'
     runs-on: ubuntu-latest
@@ -185,7 +237,7 @@ jobs:
           path: data/backtest/filing-audit/
           if-no-files-found: ignore
   sec:
-    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\"]'), inputs.cohort)"
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
