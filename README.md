@@ -73,6 +73,22 @@ Download the `sp500-backtest` artifact:
 
 Membership uses a pinned [historical reconstruction](https://github.com/fja05680/sp500) and issuer/sector data from [DataHub](https://github.com/datasets/s-and-p-500-companies) and [Wikipedia](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies). Membership and derived sector metadata retain their source attribution under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Some historical names lack public price coverage or delisting proceeds. Keep those cases visible when interpreting the priced subset.
 
+### Sector transfer and recession study
+
+From the study branch, select **Actions → SEC backtest → Run workflow** and choose `sp500_research`. Start with `sp500_pilot` to check collection and reporting on six names. Turn it off for research results. The full scan covers January 2020 through June 2026 and can take hours. Leave `replay_inputs` unchecked for collection. Set `reuse_sp500_counts_run` to an available completed S&P 500 run, such as [48999752419](https://github.com/data2dev/camillo_bot/actions/runs/48999752419), to reuse matching SEC counts while rescoring the short hold. To rebuild the report later, set `replay_inputs` and `resume_run` to a completed **study** run with the matching pilot setting.
+
+```bash
+gh workflow run backtest.yml --ref codex/sec-sector-regime \
+  -f cohort=sp500_research -f sp500_pilot=true
+```
+
+- **Fixed rule.** Use 1.50× EDGAR growth for two months and an inclusive $10B floor at the prior year-end. Buy at the close of the trading session immediately before earnings and sell at the close of the first trading session after. The 8-K Item 2.02 report date proxies for earnings. A win requires both a gain and a return above RSP over the same dates. As with the other index studies, a dated advance earnings announcement still needs verification.
+- **Sector transfer.** Compare GICS sectors and the supplier groups defined in [the study config](config/sp500_research.yaml) over January 2024–June 2026. The issuer list flags data-center equipment, electrical and construction suppliers, power and nuclear suppliers, and data-center real estate. Compare tagged issuers with other members of their own sectors and check counts by issuer and signal year. The list reflects current knowledge of their businesses, so historical results are exploratory. Membership is dated and controls the months a name can contribute.
+- **Recession and slowdown.** The full window includes the two recession months from the [NBER chronology](https://www.nber.org/research/data/us-business-cycle-expansions-and-contractions), March and April 2020. Outside the recession, the study labels labor-market slowdown when the [real-time Sahm indicator](https://fred.stlouisfed.org/series/SAHMREALTIME) is at least 0.30 percentage points, using the observation two months earlier. This cutoff groups labor-market deterioration for research. Compare the regime when the signal arrived with the regime when the trade entered. A single recession and sparse sector samples limit generalization.
+- **Top ten.** The 2024–26 exclusions come from the existing S&P 500 configuration. For 2020–23, the study ranks January members by available prior-year-end cap estimates, with coverage and exclusions in `early_top_ten.csv`. Missing prices, share counts, and estimation across share classes can affect the ranking. A pilot may have too few names to rank the early years.
+
+The `sp500_research-backtest` artifact adds `sector_regime_results.csv`, `sector_regime_trades.csv`, `early_top_ten.csv` and the FRED input snapshot to the usual coverage and trade CSVs. The report keeps unpriced signals and limited samples visible. Use the current window for discovery and reserve later data for validation before promoting a sector or supplier group to alerts.
+
 ## Nasdaq-100 comparison
 
 Select `nasdaq100` in the same workflow to test January 2024–June 2026 signals at 1.50× for two consecutive months. Buy at the close of the trading session before the 8-K report date, sell at the close of the trading session after that date, and compare returns with RSP. The cohort uses historical Nasdaq-100 membership and the ten issuer exclusions in `config/nasdaq100.yaml` for each prior year-end. Market cap is reported where available. Membership is the size screen. The workflow checks all monthly snapshots against two pinned [historical](https://github.com/shardul0701/NQ100-Survivorship-bias-data-2004-2026) [archives](https://github.com/unliftedq/index-constitution).
