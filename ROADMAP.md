@@ -2,15 +2,11 @@
 
 ## 1. SEC backtest
 
-### Current baseline and next steps
+### VGT earnings baseline
 
 - [x] Document the $10B+ VGT baseline. Check for 1.50× year-over-year EDGAR mention growth across three completed months on two consecutive monthly checks. Buy at the close of the trading session before earnings and sell at the close of the first session after. The historical replay uses the company's 8-K Item 2.02 report date as the earnings proxy. [Baseline and replay guide](https://github.com/data2dev/camillo_bot/blob/f64abf2145ba58e8c75e5e358a9a241a1993bcdb/research/vgt-earnings-baseline.md)
 - [x] Reproduce the April 2024–July 2026 historical result. Of 43 scored trades, 28 gained and beat RSP. Compounding the 31 equal-weight trade windows produced a gross return of +177.97%. [Reproduction run](https://github.com/data2dev/camillo_bot/actions/runs/49079983830)
 - [x] Save the reference holdings, filing counts, and trades in the `vgt-universe` and `vgt-backtest` Actions artifacts used for replay. [Reference artifacts](https://github.com/data2dev/camillo_bot/actions/runs/49050456025)
-- [ ] Bring the baseline implementation and replay guide from `codex/sec-tech-sizing` onto `main`. The guide merged into the sizing branch in [PR #10](https://github.com/data2dev/camillo_bot/pull/10).
-- [ ] Preserve the reference artifacts in durable storage before the Actions copies expire on March 13, 2027.
-- [ ] Verify the earnings schedule with announcements archived before entry. The historical replay timed trades from the 8-K report date.
-- [ ] Run the fixed baseline on alerts beyond the April 2024–July 2026 study period and report the new trades, ambiguous company mentions, missing coverage, and drawdown.
 
 ### Earlier milestones
 
