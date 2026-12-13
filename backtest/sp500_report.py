@@ -12,6 +12,17 @@ SUMMARY_FIELDS = (
     "median_excess_return", "drawdowns_observed", "mean_max_drawdown", "median_max_drawdown",
     "worst_max_drawdown", "drawdowns_at_least_20pct", "drawdown_sum_share",
 )
+CAP_FIELDS = (
+    "period", "market_cap_band", "signals", "scored_trades", "positive_trades", "wins",
+    "mean_return", "median_return", "mean_excess_return", "median_excess_return",
+    "median_max_drawdown", "worst_max_drawdown",
+)
+VGT_CAP_BANDS = (
+    ("Under $2B", 0, 2_000_000_000),
+    ("$2B to under $10B", 2_000_000_000, 10_000_000_000),
+    ("$10B to under $50B", 10_000_000_000, 50_000_000_000),
+    ("$50B and up", 50_000_000_000, float("inf")),
+)
 
 
 def read_csv(path):
@@ -115,6 +126,53 @@ def write_market_caps(output, coverage):
             output_rows.append([result.get(field) for field in columns])
     write_csv(output / "market_caps.csv", columns, output_rows)
     return checks
+
+
+def cap_results(trades):
+    known = [(float(row["market_cap"]), row) for row in trades if row.get("market_cap")]
+    wide_bands = (
+        ("Under $10B", 0, 10_000_000_000),
+        ("$10B and up", 10_000_000_000, float("inf")),
+    )
+
+    def result(period, label, rows):
+        stats = dict(zip(SUMMARY_FIELDS[2:-1], summarize([], rows), strict=True))
+        positive = sum(row["status"] == "scored" and float(row["stock_return"]) > 0 for row in rows)
+        return {
+            **stats, "period": period, "market_cap_band": label, "positive_trades": positive,
+        }
+
+    for label, low, high in (*wide_bands, *VGT_CAP_BANDS):
+        yield result("All", label, [row for cap, row in known if low <= cap < high])
+    yield result("All", "Cap unavailable", [row for row in trades if not row.get("market_cap")])
+    for year in sorted({row["signal_date"][:4] for row in trades}):
+        for label, low, high in wide_bands:
+            yield result(year, label, [
+                row for cap, row in known if low <= cap < high and row["signal_date"].startswith(year)
+            ])
+
+
+def cap_report(output, trades):
+    rows = list(cap_results(trades))
+    write_csv(output / "cap_results.csv", CAP_FIELDS, ([row[field] for field in CAP_FIELDS] for row in rows))
+    lines = [
+        "## VGT returns by market cap", "",
+        "This exploratory comparison reuses the original VGT trades and the preceding year-end "
+        "cap estimate for each issuer. The $10B-and-up row includes both higher-cap bands. "
+        "A win means a positive stock return and a return above RSP.", "",
+        "| Period | Market cap | Signals | Scored | Positive | Wins | Mean return | Median return | "
+        "Mean vs. RSP | Median max drawdown | Worst max drawdown |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in rows:
+        counts = [str(row[key]) for key in ("signals", "scored_trades", "positive_trades", "wins")]
+        returns = [
+            format_percent(row[key])
+            for key in ("mean_return", "median_return", "mean_excess_return",
+                        "median_max_drawdown", "worst_max_drawdown")
+        ]
+        lines.append("| " + " | ".join([row["period"], row["market_cap_band"], *counts, *returns]) + " |")
+    return [*lines, ""]
 
 
 def combine(inputs: Path, output: Path, expected, config, pilot):
@@ -248,6 +306,7 @@ def combine(inputs: Path, output: Path, expected, config, pilot):
                 for (ticker, detail), count in unresolved.most_common(10)
             ]
             lines.append("")
+        lines += cap_report(output, trades)
     elif no_cap_floor:
         lines += [
             "Monthly membership matched the pinned historical reconstructions from "

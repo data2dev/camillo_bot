@@ -264,7 +264,18 @@ jobs:
             cp data/backtest/sp500/universe/fund_holdings.csv data/backtest/sp500/results/fund_holdings.csv
           fi
           cat data/backtest/sp500/results/report.md >> "$GITHUB_STEP_SUMMARY"
-          python -c 'from pathlib import Path; text = Path("data/backtest/sp500/results/report.md").read_text(); print("::notice title=" + text.splitlines()[0].removeprefix("# ") + "::" + text.replace("%", "%25").replace("\n", "%0A"))'
+          python - <<'PY'
+          from pathlib import Path
+
+          text = Path("data/backtest/sp500/results/report.md").read_text()
+          body, heading, cap_results = text.partition("\n## VGT returns by market cap\n")
+          sections = [(body.splitlines()[0].removeprefix("# "), body)]
+          if heading:
+              sections.append(("VGT returns by market cap", cap_results))
+          for title, content in sections:
+              escaped = content.replace("%", "%25").replace("\n", "%0A")
+              print(f"::notice title={title}::{escaped}")
+          PY
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ inputs.cohort }}-backtest

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from backtest.report import write_csv
 from backtest.nasdaq_universe import membership_snapshots
-from backtest.sp500_report import combine, deduplicate_trades
+from backtest.sp500_report import cap_results, combine, deduplicate_trades
 from backtest.sp500_scan import (
     COVERAGE_FIELDS, TRADE_FIELDS, bucket_complete_page, late_trade, mention_history, trade_drawdown,
 )
@@ -13,6 +13,25 @@ from signals.trends import Signal
 
 
 class Sp500Test(unittest.TestCase):
+    def test_cap_breakdown_keeps_unknown_caps_separate_and_uses_inclusive_floors(self):
+        base = {
+            "signal_date": "2025-01-01", "status": "scored", "stock_return": "0.05",
+            "excess_return": "0.01", "win": "1", "max_drawdown": "-0.02",
+        }
+        trades = [
+            {**base, "market_cap": "9999999999", "win": "0", "excess_return": "-0.02"},
+            {**base, "market_cap": "10000000000"},
+            {**base, "market_cap": "50000000000"},
+            {**base, "market_cap": ""},
+        ]
+        rows = {(row["period"], row["market_cap_band"]): row for row in cap_results(trades)}
+        self.assertEqual(rows["All", "$10B and up"]["wins"], 2)
+        self.assertEqual(rows["All", "$10B to under $50B"]["scored_trades"], 1)
+        self.assertEqual(rows["All", "$50B and up"]["scored_trades"], 1)
+        self.assertEqual(rows["All", "Cap unavailable"]["scored_trades"], 1)
+        self.assertEqual(rows["2025", "Under $10B"]["positive_trades"], 1)
+        self.assertEqual(rows["2025", "Under $10B"]["wins"], 0)
+
     def test_one_day_exit_is_anchored_to_report_date_even_if_the_filing_is_later(self):
         signal = Signal(date(2025, 1, 1), 18, 10, 1.5)
         entry, report, exit_day, filing = (date(2025, 1, day) for day in (3, 6, 7, 8))
