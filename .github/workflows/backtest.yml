@@ -58,7 +58,7 @@ on:
         type: boolean
         default: false
       case_tickers:
-        description: VGT tickers or review mode (loss-review or customer-risk)
+        description: VGT tickers or review mode (loss-review, customer-risk, or priced-in)
         type: string
         required: false
 
@@ -101,7 +101,9 @@ jobs:
           CASE_TICKERS: ${{ inputs.case_tickers }}
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: |
-          if [ "$COHORT" = vgt_next_earnings ] && { [ "$CASE_TICKERS" = loss-review ] || [ "$CASE_TICKERS" = customer-risk ]; }; then
+          if [ "$COHORT" = vgt_next_earnings ] && [ "$CASE_TICKERS" = priced-in ]; then
+            command=(python -m backtest.vgt_runup --source data/backtest/tech-sizing-source)
+          elif [ "$COHORT" = vgt_next_earnings ] && { [ "$CASE_TICKERS" = loss-review ] || [ "$CASE_TICKERS" = customer-risk ]; }; then
             command=(python -m backtest.vgt_loss_review --source data/backtest/tech-sizing-source
               --mode "$CASE_TICKERS")
           elif [ "$COHORT" = vgt_next_earnings ] && [ -n "$CASE_TICKERS" ]; then
