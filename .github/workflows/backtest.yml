@@ -144,6 +144,19 @@ jobs:
                   escaped = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::notice title=Filing audit {number}::{escaped}")
           PY
+      - name: Compare trades against frozen filing labels
+        if: inputs.replay_inputs && inputs.filing_holdout && hashFiles('config/industrial_confirmation_labels.csv') != ''
+        run: |
+          python -m backtest.filing_confirmation --labels config/industrial_confirmation_labels.csv \
+            --audit-dir data/backtest/filing-audit
+          cat data/backtest/filing-audit/confirmation_results.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          report = Path("data/backtest/filing-audit/confirmation_results.md").read_text()
+          escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::notice title=Independent demand confirmation results::{escaped}")
+          PY
       - uses: actions/upload-artifact@v6
         if: always() && !cancelled()
         with:
