@@ -122,3 +122,9 @@ The artifact includes `fund_holdings.csv` with filing links, portfolio dates, CU
 `cap_results.csv` compares saved trades below and above $10 billion across the full sample and by signal year. It also includes narrower size bands and a separate row for trades without a verified cap.
 
 Enable `vgt_threshold_grid` to rescan at 1.25×, 1.50×, 1.75× and 2.00× with the same persistence and earnings hold. Set `resume_run` to a full VGT run to reuse its membership snapshot and monthly SEC counts. `threshold_results.csv` compares the four thresholds in each size band and shows annual results for the flat 1.50× rule and a size-based rule. The size-based thresholds are 2.00× under $2B, 1.75× at $2B to under $10B, 1.50× at $10B to under $50B and 1.25× at $50B and up. Both rules use issuers with a prior year-end cap estimate. `threshold_trades.csv` includes each fixed threshold's signals and trade outcomes, and `size_policy_trades.csv` includes the selected policy's trades.
+
+### VGT drawdowns and the next earnings report
+
+Choose `vgt_next_earnings` and set `resume_run` to a completed VGT study run. The workflow replays the scored $10B+ VGT sample from April 2024–July 2026. It looks for the first distinct Item 2.02 report date 45–150 days after each original report and scores the same close-before to close-after window. It checks for a fresh EDGAR alert using completed months through the proposed next entry and keeps failed signal reconstruction visible.
+
+The report compares waiting one report on matched events, fixed half sizing and an exploratory 20-session relative-momentum filter known before entry. It also traces negative original trades, subsequent gains and recovery across the two earnings windows. `earnings_pairs.csv` and the daily portfolio audit are in the `vgt-next-earnings` artifact.

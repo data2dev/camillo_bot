@@ -19,6 +19,7 @@ on:
           - sp500_research
           - filing_audit
           - tech_sizing
+          - vgt_next_earnings
           - nasdaq100
           - vgt
       sp500_pilot:
@@ -67,7 +68,7 @@ concurrency:
 
 jobs:
   tech_sizing:
-    if: inputs.cohort == 'tech_sizing'
+    if: inputs.cohort == 'tech_sizing' || inputs.cohort == 'vgt_next_earnings'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,32 +86,42 @@ jobs:
           exit 1
       - uses: actions/download-artifact@v6
         with:
-          name: ${{ inputs.tech_sizing_source }}-backtest
+          name: ${{ inputs.cohort == 'vgt_next_earnings' && 'vgt' || inputs.tech_sizing_source }}-backtest
           path: data/backtest/tech-sizing-source
           run-id: ${{ inputs.resume_run }}
           github-token: ${{ github.token }}
-      - name: Replay calendar-aware position sizes
+      - name: Run the saved-trade analysis
         env:
           SOURCE: ${{ inputs.tech_sizing_source }}
+          COHORT: ${{ inputs.cohort }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
         run: |
-          if python -m backtest.tech_sizing --trades data/backtest/tech-sizing-source/trades.csv \
-            --output data/backtest/tech-sizing --source "$SOURCE" --include-discovery \
-            > "$RUNNER_TEMP/tech-sizing.log" 2>&1; then
+          if [ "$COHORT" = vgt_next_earnings ]; then
+            command=(python -m backtest.vgt_next_earnings --source data/backtest/tech-sizing-source)
+          else
+            command=(python -m backtest.tech_sizing --trades data/backtest/tech-sizing-source/trades.csv
+              --source "$SOURCE" --include-discovery)
+          fi
+          if "${command[@]}" --output data/backtest/tech-sizing > "$RUNNER_TEMP/tech-sizing.log" 2>&1; then
             cat "$RUNNER_TEMP/tech-sizing.log"
           else
             cat "$RUNNER_TEMP/tech-sizing.log"
             detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/tech-sizing.log" | tail -n 1)
-            printf '::error title=Sizing replay failed::%s\n' "${detail//%/%25}"
+            printf '::error title=Saved-trade analysis failed::%s\n' "${detail//%/%25}"
             exit 1
           fi
-      - name: Publish sizing results
+      - name: Publish saved-trade results
         if: always() && !cancelled() && hashFiles('data/backtest/tech-sizing/report.md') != ''
+        env:
+          COHORT: ${{ inputs.cohort }}
         run: |
           cat data/backtest/tech-sizing/report.md >> "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
+          import os
           from pathlib import Path
 
           report = Path("data/backtest/tech-sizing/report.md").read_text()
+          title = "VGT next earnings results" if os.environ["COHORT"] == "vgt_next_earnings" else "Tech sizing results"
           lines = report.splitlines(keepends=True)
           chunks = [""]
           for line in lines:
@@ -119,12 +130,12 @@ jobs:
               chunks[-1] += line
           for index, chunk in enumerate(chunks, 1):
               escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print(f"::notice title=Tech sizing results {index}::{escaped}")
+              print(f"::notice title={title} {index}::{escaped}")
           PY
       - uses: actions/upload-artifact@v6
         if: always() && !cancelled()
         with:
-          name: tech-position-sizing
+          name: ${{ inputs.cohort == 'vgt_next_earnings' && 'vgt-next-earnings' || 'tech-position-sizing' }}
           path: data/backtest/tech-sizing/
           if-no-files-found: ignore
   filing_audit:
@@ -254,7 +265,7 @@ jobs:
           path: data/backtest/filing-audit/
           if-no-files-found: ignore
   sec:
-    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\"]'), inputs.cohort)"
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"vgt_next_earnings\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
