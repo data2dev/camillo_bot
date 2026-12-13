@@ -33,7 +33,7 @@ class Trade:
 def eligible_trade(row):
     return (
         row["status"] == "scored" and row["sector"] == "Information Technology"
-        and float(row["market_cap"]) >= 10e9 and float(row["sustained_growth_ratio"]) >= 1.50
+        and float(row["market_cap"] or 0) >= 10e9 and float(row["sustained_growth_ratio"] or 0) >= 1.50
     )
 
 

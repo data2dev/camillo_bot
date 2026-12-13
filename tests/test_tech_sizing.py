@@ -65,5 +65,5 @@ class TechSizingTest(unittest.TestCase):
                "market_cap": "10000000000", "sustained_growth_ratio": "1.50", "stock_return": "0.01",
                "entry_rule": "before_earnings", "exit_rule": "first_session_after_report",
                "signal_date": "2024-04-01", "entry_date": "2024-04-22", "exit_date": "2024-04-24"}
-        groups = select_trades([row], include_discovery=True)
+        groups = select_trades([row, {**row, "market_cap": ""}], include_discovery=True)
         self.assertEqual([len(group) for group in groups.values()], [0, 1, 0])
