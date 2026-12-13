@@ -3,18 +3,19 @@
 import argparse
 import re
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import quote
 from urllib.error import HTTPError
 
 from backtest.filing_audit import candidates, decode_filing, sample_key
 from backtest.report import format_percent
 from backtest.sp500 import read_csv, sec_client, write_records
 from backtest.tech_sizing import DISCOVERY_END
-from backtest.vgt_earnings_case import release
+from backtest.vgt_earnings_case import ARCHIVE, release
 from backtest.vgt_next_earnings import pre_entry_relative_return, select_events
 from collectors.prices import adjusted_closes
-from collectors.sec import Edgar
+from collectors.sec import Edgar, SUBMISSIONS
 from signals.trends import shift_month
 from utils.config import load_section
 
@@ -59,6 +60,22 @@ def read_release(edgar, event, day):
         return "\n".join([lines[0], *(line[:285] for line in lines[1:])])
     except (LookupError, OSError, RuntimeError, ValueError) as error:
         return f"- {day}. Filing text unavailable ({type(error).__name__})."
+
+
+def issuer_updates(client, event, start):
+    submission = client.get(f"{SUBMISSIONS}CIK{int(event.cik):010d}.json")
+    filings = submission["filings"]["recent"]
+    items = {"1.01", "1.02", "2.02", "2.05", "2.06", "5.02", "7.01"}
+    for day, form, item_text, accession, document in zip(
+        filings["filingDate"], filings["form"], filings["items"],
+        filings["accessionNumber"], filings["primaryDocument"], strict=True,
+    ):
+        filed = date.fromisoformat(day)
+        if start < filed < event.trade.entry and form == "8-K" and items.intersection(
+            re.findall(r"\d\.\d+", item_text or ""),
+        ):
+            url = f"{ARCHIVE}/{int(event.cik)}/{accession.replace('-', '')}/{quote(document)}"
+            yield f"- {filed}: Items {item_text}. [Pre-entry SEC filing]({url})"
 
 
 def release_review(events, edgar, get_prices, output):
@@ -110,6 +127,8 @@ def release_review(events, edgar, get_prices, output):
             f"## {event.trade.ticker} {event.report}", "",
             f"Original {format_percent(event.trade.stock_return)}. Through the report-date close "
             f"{format_percent(through_report)}. Pre-entry relative momentum {format_percent(relative)}.", "",
+            f"RSP over the same trade window "
+            f"{format_percent(benchmark[event.trade.exit] / benchmark[event.trade.entry] - 1)}.", "",
         ]
         try:
             preceding = edgar.earnings_reports(
@@ -121,6 +140,12 @@ def release_review(events, edgar, get_prices, output):
         previous = max((day for day in preceding.values() if day and (event.report - day).days >= 45), default=None)
         if previous:
             report.append(read_release(edgar, event, previous))
+        if previous and event.trade.ticker in {"PCOR", "GWRE", "AMD"}:
+            try:
+                updates = list(issuer_updates(edgar.client, event, previous + timedelta(days=3)))
+            except (LookupError, OSError, RuntimeError, ValueError):
+                updates = []
+            report.extend(updates)
         report.extend([read_release(edgar, event, event.report), ""])
     return "\n".join(report)
 
@@ -128,14 +153,16 @@ def release_review(events, edgar, get_prices, output):
 def customer_review(events, edgar, settings, output):
     coverage, evidence = [], []
     for outcome, event in matched_events(events):
-        last = shift_month(event.trade.entry.replace(day=1), -1)
-        months = [shift_month(last, -offset) for offset in range(3, -1, -1)]
+        entry_month = event.trade.entry.replace(day=1)
+        months = [shift_month(entry_month, -offset) for offset in range(4, -1, -1)]
         base = {"group": outcome, "ticker": event.trade.ticker, "entry": event.trade.entry}
         summary = {**base, "external_accessions": 0, "sampled": 0, "readable": 0, "flagged": 0,
                    "truncated_months": None, "status": "Scanned"}
         coverage.append(summary)
         try:
-            hits, _, truncated = candidates(edgar, event.term, months, settings["forms"])
+            hits, _, truncated = candidates(
+                edgar, event.term, months, settings["forms"], through=event.trade.entry - timedelta(days=1),
+            )
         except (LookupError, OSError, RuntimeError, ValueError):
             summary["status"] = "Search unavailable"
             continue
@@ -170,7 +197,8 @@ def customer_review(events, edgar, settings, output):
                   ("group", "ticker", "entry", "file_date", "filers", "url", "excerpt"), evidence)
     lines = [
         "# VGT pre-entry customer-risk filing sample", "",
-        "Samples use four completed months before entry, the original company search term and SEC forms. "
+        "Samples use four completed months plus filings through the day before entry, "
+        "the original company search term and SEC forms. "
         "External accessions exclude the target issuer. Gain controls use nearest entry dates.",
         "The report surfaces passages to review. It does not infer that the customer actually cancelled.", "",
         "| Group | Alerts searched | External filings sampled | Retrieved text | Filing hits on risk words |",

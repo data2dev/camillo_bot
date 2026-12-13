@@ -30,6 +30,17 @@ class FilingAuditTest(unittest.TestCase):
         hit, = hits.values()
         self.assertTrue(hit["url"].endswith("/1456/000000145625000001/contract.htm"))
 
+    def test_candidates_never_look_beyond_the_partial_month_cutoff(self):
+        edgar = Mock()
+        edgar.search.return_value = {"total": {"value": 1, "relation": "eq"}, "hits": [
+            {"_id": "0000001456-25-000001:doc.htm",
+             "_source": {"file_date": "2025-01-10", "ciks": ["00001456"]}},
+        ]}
+        month, cutoff = date(2025, 1, 1), date(2025, 1, 9)
+        hits, _, _ = candidates(edgar, "Acme", [month], ["8-K"], through=cutoff)
+        edgar.search.assert_called_once_with("Acme", month, cutoff, ["8-K"])
+        self.assertFalse(hits)
+
     def test_extracts_visible_context_around_exact_terms(self):
         parser = FilingText()
         parser.feed(

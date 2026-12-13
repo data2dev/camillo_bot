@@ -95,10 +95,13 @@ def review_windows(anchor, rolling_months, persistence_months):
     }
 
 
-def candidates(edgar, term, months, forms):
+def candidates(edgar, term, months, forms, *, through=None):
     totals, truncated, by_accession = [], 0, {}
     for month in months:
-        page = edgar.search(term, month, month_end(month), forms)
+        end = min(month_end(month), through) if through else month_end(month)
+        if end < month:
+            continue
+        page = edgar.search(term, month, end, forms)
         total = page["total"]
         hits = page["hits"]
         totals.append(total["value"])
@@ -107,7 +110,7 @@ def candidates(edgar, term, months, forms):
             match = FILING_ID.fullmatch(hit.get("_id", ""))
             source = hit.get("_source", {})
             filed = source.get("file_date", "")
-            if not match or not month.isoformat() <= filed <= month_end(month).isoformat():
+            if not match or not month.isoformat() <= filed <= end.isoformat():
                 continue
             accession, document = match.groups()
             ciks = [str(int(cik)) for cik in source.get("ciks", []) if str(cik).isdigit()]
