@@ -24,6 +24,7 @@ on:
           - vgt_oos
           - edgar_tests
           - youtube
+          - youtube_volume
           - trends
           - trends_products
       sp500_pilot:
@@ -75,7 +76,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","vgt_oos","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  group: ${{ startsWith(inputs.cohort, 'youtube') && format('youtube-{0}', inputs.cohort) || inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","vgt_oos","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
@@ -267,7 +268,7 @@ jobs:
           path: data/backtest/filing-audit/
           if-no-files-found: ignore
   sec:
-    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\",\"trends_products\",\"vgt_oos\",\"edgar_tests\"]'), inputs.cohort)"
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\",\"trends_products\",\"vgt_oos\",\"edgar_tests\",\"youtube_volume\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -778,4 +779,43 @@ jobs:
         with:
           name: edgar-tests-backtest
           path: data/backtest/edgar-tests/results/
+          if-no-files-found: ignore
+  youtube_volume:
+    if: inputs.cohort == 'youtube_volume'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Count weekly videos and naming commenters
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python -m backtest.youtube_volume --output data/backtest/youtube-volume
+      - name: Publish results
+        if: always() && !cancelled() && hashFiles('data/backtest/youtube-volume/report.md') != ''
+        run: |
+          cat data/backtest/youtube-volume/report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          text = Path("data/backtest/youtube-volume/report.md").read_text(encoding="utf-8")
+          parts = [""]
+          for line in text.splitlines(keepends=True):
+              if parts[-1] and len((parts[-1] + line).encode("utf-8")) > 3200:
+                  parts.append("")
+              parts[-1] += line
+          for number, part in enumerate(parts, 1):
+              escaped = part.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=YouTube volume ({number}/{len(parts)})::{escaped}")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: youtube-volume-backtest
+          path: data/backtest/youtube-volume/
           if-no-files-found: ignore
