@@ -50,3 +50,28 @@ Own filings are hits whose filer list includes the target's CIK, pulled with EDG
 - **Own 10-K and 10-Q only**: own periodic reports.
 
 As a check, the in-sample own counts from the entity filter must match the own hits in the full pulls from Test 2.
+
+## Addendum 2 (December 14, 2026, 14:10 UTC): where the own-filings edge comes from, and cutting losers
+
+Written before running. Everything below applies to the **Own filings, all forms** rule, with its signal, trade and windows unchanged. Results are reported for 2024–2026 and for the 2020–2023 holdout, and the holdout decides.
+
+### Form breakdown (descriptive)
+
+Each variant removes one group of the target's own documents and reruns the rule. A group carries the edge if removing it drops the win rate toward the baseline in **both** windows.
+
+- Without own 8-Ks
+- Without own 10-Ks and 10-Qs
+- Without own 8-Ks that report Item 2.02 (earnings releases)
+- Without own 8-Ks that report only governance items (5.02, 5.03, 5.07 and 9.01)
+
+Form 4 and S-8 filings are not part of the count. The full-text search behind the signal covers 10-K, 10-Q, 8-K, 20-F and 6-K only, so they are out of scope here.
+
+### Cutting losers
+
+**Pre-entry filters.** Skip a trade when, using only data public before the entry close:
+- **F1 avoid filter** (based on the filing-language study): the latest 10-K before entry shows a net loss, or the latest balance sheet shows an accumulated deficit, or the stock had a reverse split in the prior 24 months, or the entry price is below $5.
+- **F2 unprofitable only**: the latest 10-K before entry shows a net loss.
+
+**Stops during the hold.** A stop at 5%, 10% or 15% below the entry close. On each session after entry, if the open is at or below the stop, the trade exits at the open (a gap through the stop fills at the open). Otherwise, if the low touches the stop, it exits at the stop price. Otherwise it holds to the planned exit close. Prices are dividend- and split-adjusted with each day's adjusted-to-raw close factor.
+
+**Pass mark.** A control helps only if, on the 2020–2023 holdout, it raises mean return per trade **and** reduces the worst single-trade loss, and in 2024–2026 it does not cut mean return per trade by more than 0.25 percentage points.
