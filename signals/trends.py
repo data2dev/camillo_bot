@@ -19,6 +19,7 @@ class Signal:
     available: date
     current: int
     prior: int
+    sustained_ratio: float
 
     @property
     def ratio(self) -> float:
@@ -30,6 +31,7 @@ def detect(counts: dict[date, int], settings: dict):
     window = settings["rolling_months"]
     required = settings["persistence_months"]
     streak = 0
+    sustained_ratio = 0.0
     for month in sorted(counts):
         current_months = [shift_month(month, -i) for i in range(window)]
         prior_months = [shift_month(item, -12) for item in current_months]
@@ -43,9 +45,11 @@ def detect(counts: dict[date, int], settings: dict):
             and current >= settings["min_current_count"]
             and current / prior >= settings["min_yoy_ratio"]
         ):
+            ratio = current / prior
+            sustained_ratio = min(sustained_ratio, ratio) if streak else ratio
             streak += 1
             if streak == required:
-                yield Signal(shift_month(month, 1), current, prior)
+                yield Signal(shift_month(month, 1), current, prior, sustained_ratio)
         else:
             streak = 0
 

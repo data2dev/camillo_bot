@@ -18,6 +18,106 @@ sec_expanded:
   - {ticker: SNOW, cik: '0001640147', term: Snowflake}
   - {ticker: TWLO, cik: '0001447669', term: Twilio}
   - {ticker: ZS, cik: '0001713683', term: Zscaler}
+sec_broad:
+  - {ticker: ADBE, cik: '0000796343', term: Adobe}
+  - {ticker: ADSK, cik: '0000769397', term: Autodesk}
+  - {ticker: AMAT, cik: '0000006951', term: Applied Materials}
+  - {ticker: AMD, cik: '0000002488', term: Advanced Micro Devices}
+  - {ticker: ANET, cik: '0001596532', term: Arista Networks}
+  - {ticker: AVGO, cik: '0001730168', term: Broadcom}
+  - {ticker: CDNS, cik: '0000813672', term: Cadence Design Systems}
+  - {ticker: CSCO, cik: '0000858877', term: Cisco}
+  - {ticker: FTNT, cik: '0001262039', term: Fortinet}
+  - {ticker: INTC, cik: '0000050863', term: Intel}
+  - {ticker: INTU, cik: '0000896878', term: Intuit}
+  - {ticker: MU, cik: '0000723125', term: Micron Technology}
+  - {ticker: NTAP, cik: '0001002047', term: NetApp}
+  - {ticker: NVDA, cik: '0001045810', term: Nvidia}
+  - {ticker: ORCL, cik: '0001341439', term: Oracle}
+  - {ticker: PANW, cik: '0001327567', term: Palo Alto Networks}
+  - {ticker: QCOM, cik: '0000804328', term: Qualcomm}
+  - {ticker: SNPS, cik: '0000883241', term: Synopsys}
+  - {ticker: VRSN, cik: '0001014473', term: VeriSign}
+  - {ticker: WDAY, cik: '0001327811', term: Workday}
+sec_small:
+  - {ticker: AOSL, cik: '0001387467', term: Alpha and Omega Semiconductor}
+  - {ticker: ATEN, cik: '0001580808', term: A10 Networks}
+  - {ticker: BHE, cik: '0000863436', term: Benchmark Electronics}
+  - {ticker: CEVA, cik: '0001173489', term: CEVA}
+  - {ticker: CLFD, cik: '0000796505', term: Clearfield}
+  - {ticker: CTS, cik: '0000026058', term: CTS Corporation}
+  - {ticker: ICHR, cik: '0001652535', term: Ichor Holdings}
+  - {ticker: MXL, cik: '0001288469', term: MaxLinear}
+  - {ticker: OSPN, cik: '0001044777', term: OneSpan}
+  - {ticker: PDFS, cik: '0001120914', term: PDF Solutions}
+  - {ticker: PLAB, cik: '0000810136', term: Photronics}
+  - {ticker: QNST, cik: '0001117297', term: QuinStreet}
+  - {ticker: YEXT, cik: '0001614178', term: Yext}
+sec_mid:
+  - {ticker: ALRM, cik: '0001459200', term: Alarm.com}
+  - {ticker: BL, cik: '0001666134', term: BlackLine}
+  - {ticker: BOX, cik: '0001372612', term: Box Inc}
+  - {ticker: EXTR, cik: '0001078271', term: Extreme Networks}
+  - {ticker: FIVN, cik: '0001288847', term: Five9}
+  - {ticker: FORM, cik: '0001039399', term: FormFactor}
+  - {ticker: INTA, cik: '0001565687', term: Intapp}
+  - {ticker: LITE, cik: '0001633978', term: Lumentum}
+  - {ticker: MTSI, cik: '0001493594', term: MACOM Technology Solutions}
+  - {ticker: NCNO, cik: '0001902733', term: nCino}
+  - {ticker: NOVT, cik: '0001076930', term: Novanta}
+  - {ticker: PAYO, cik: '0001845815', term: Payoneer}
+  - {ticker: POWI, cik: '0000833640', term: Power Integrations}
+  - {ticker: QTWO, cik: '0001410384', term: Q2 Holdings}
+  - {ticker: RMBS, cik: '0000917273', term: Rambus}
+  - {ticker: TDC, cik: '0000816761', term: Teradata}
+  - {ticker: TTMI, cik: '0001116942', term: TTM Technologies}
+  - {ticker: VRNS, cik: '0001361113', term: Varonis}
+sec_large:
+  - {ticker: ACN, cik: '0001467373', term: Accenture}
+  - {ticker: ADI, cik: '0000006281', term: Analog Devices}
+  - {ticker: ADP, cik: '0000008670', term: Automatic Data Processing}
+  - {ticker: AKAM, cik: '0001086222', term: Akamai Technologies}
+  - {ticker: APH, cik: '0000820313', term: Amphenol}
+  - {ticker: BAH, cik: '0001443646', term: Booz Allen Hamilton}
+  - {ticker: CDW, cik: '0001402057', term: CDW Corporation}
+  - {ticker: COHR, cik: '0000820318', term: Coherent Corp}
+  - {ticker: CRM, cik: '0001108524', term: Salesforce}
+  - {ticker: CTSH, cik: '0001058290', term: Cognizant}
+  - {ticker: DOCU, cik: '0001261333', term: DocuSign}
+  - {ticker: EPAM, cik: '0001352010', term: EPAM Systems}
+  - {ticker: GEN, cik: '0000849399', term: Gen Digital}
+  - {ticker: HPE, cik: '0001645590', term: Hewlett Packard Enterprise}
+  - {ticker: IBM, cik: '0000051143', term: IBM}
+  - {ticker: JBL, cik: '0000898293', term: Jabil}
+  - {ticker: KLAC, cik: '0000319201', term: KLA Corporation}
+  - {ticker: LRCX, cik: '0000707549', term: Lam Research}
+  - {ticker: MSI, cik: '0000068505', term: Motorola Solutions}
+  - {ticker: TXN, cik: '0000097476', term: Texas Instruments}
+sec_large_fresh:
+  - {ticker: AME, cik: '0001037868', term: AMETEK}
+  - {ticker: BKNG, cik: '0001075531', term: Booking Holdings}
+  - {ticker: CCI, cik: '0001051470', term: Crown Castle}
+  - {ticker: EBAY, cik: '0001065088', term: eBay}
+  - {ticker: ETN, cik: '0001551182', term: Eaton Corporation}
+  - {ticker: FFIV, cik: '0001048695', term: F5 Inc}
+  - {ticker: FIS, cik: '0001136893', term: Fidelity National Information Services}
+  - {ticker: FSLR, cik: '0001274494', term: First Solar}
+  - {ticker: GLW, cik: '0000024741', term: Corning Incorporated}
+  - {ticker: HUBB, cik: '0000048898', term: Hubbell Incorporated}
+  - {ticker: IT, cik: '0000749251', term: Gartner}
+  - {ticker: KEYS, cik: '0001601046', term: Keysight Technologies}
+  - {ticker: LDOS, cik: '0001336920', term: Leidos}
+  - {ticker: MRVL, cik: '0001835632', term: Marvell Technology}
+  - {ticker: NTNX, cik: '0001618732', term: Nutanix}
+  - {ticker: 'ON', cik: '0001097864', term: ON Semiconductor}
+  - {ticker: ROP, cik: '0000882835', term: Roper Technologies}
+  - {ticker: STX, cik: '0001137789', term: Seagate}
+  - {ticker: SWKS, cik: '0000004127', term: Skyworks Solutions}
+  - {ticker: TER, cik: '0000097210', term: Teradyne}
+  - {ticker: TRMB, cik: '0000864749', term: Trimble}
+  - {ticker: TYL, cik: '0000860731', term: Tyler Technologies}
+  - {ticker: VRSK, cik: '0001442145', term: Verisk Analytics}
+  - {ticker: ZBRA, cik: '0000877212', term: Zebra Technologies}
 youtube:
   - id: medicube
     name: Medicube
