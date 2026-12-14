@@ -71,6 +71,9 @@ def prepare_vgt(config, output, shards, overrides, client):
     snapshots, raw_holdings = [], {}
     for anchor in months(start, config["evaluation_end"]):
         available = [row for row in portfolios if row[0] <= anchor]
+        if not available and config.get("skip_months_before_first_portfolio") and not snapshots:
+            print(f"Skipped {anchor}: no public {config['fund_ticker']} portfolio filed yet")
+            continue
         if not available:
             raise ValueError(f"No public {config['fund_ticker']} portfolio snapshot by {anchor}")
         filed, effective, accession, url, holdings = max(available, key=lambda row: (row[1], row[0], row[2]))

@@ -10,6 +10,9 @@ post_earnings_sessions: 1
 mark_excluded_caps: true
 fund_ticker: VGT
 include_symbols: [GOOGL, META]
+# Public N-PORT portfolios start in late 2019. Months before the first one are
+# skipped and reported, not filled with a later portfolio.
+skip_months_before_first_portfolio: true
 share_snapshots:
   2020: 2019-12-31
   2021: 2020-12-31
