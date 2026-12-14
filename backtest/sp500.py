@@ -26,6 +26,7 @@ PILOTS = {
     "sp500": {"ADI", "APH", "CDW", "FIS", "GEN", "STX"},
     "nasdaq100": {"ADI", "CDW", "MELI", "MRVL", "STX", "WBD"},
     "vgt": {"AAPL", "ADI", "APH", "CDW", "IBM", "MRVL", "STX", "ZBRA"},
+    "vgt_oos": {"AAPL", "ADI", "APH", "CDW", "IBM", "MRVL", "STX", "ZBRA"},
     "sp500_research": {"ADI", "CAT", "CEG", "ETN", "VRT", "VST"},
 }
 

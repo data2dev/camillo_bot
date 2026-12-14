@@ -21,6 +21,8 @@ on:
           - tech_sizing
           - nasdaq100
           - vgt
+          - vgt_oos
+          - edgar_tests
           - youtube
           - trends
           - trends_products
@@ -33,7 +35,7 @@ on:
         type: string
         required: false
       resume_run:
-        description: Earlier run ID for the same cohort and search settings
+        description: Earlier run ID for the same cohort and search settings (edgar_tests uses it for a vgt_oos run)
         type: string
         required: false
       replay_inputs:
@@ -73,7 +75,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  group: ${{ inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","vgt_oos","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
   cancel-in-progress: false
 
 jobs:
@@ -265,7 +267,7 @@ jobs:
           path: data/backtest/filing-audit/
           if-no-files-found: ignore
   sec:
-    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\",\"trends_products\"]'), inputs.cohort)"
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\",\"trends_products\",\"vgt_oos\",\"edgar_tests\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -335,7 +337,7 @@ jobs:
           path: data/backtest/sec/
           if-no-files-found: ignore
   sp500_universe:
-    if: contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && !inputs.replay_inputs
+    if: contains(fromJSON('["sp500","nasdaq100","vgt","vgt_oos","sp500_research"]'), inputs.cohort) && !inputs.replay_inputs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -370,7 +372,7 @@ jobs:
         run: |
           shard_count=24
           if [ "$INDEX" = nasdaq100 ]; then shard_count=8; fi
-          if [ "$INDEX" = vgt ]; then shard_count=16; fi
+          if [ "$INDEX" = vgt ] || [ "$INDEX" = vgt_oos ]; then shard_count=16; fi
           if [ "$PILOT" = true ]; then shard_count=1; fi
           if [ -f data/backtest/sp500/universe.csv ]; then
             python - <<'PY' >> "$GITHUB_OUTPUT"
@@ -391,7 +393,7 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/universe.log"
-          if [ "$INDEX" = vgt ]; then
+          if [ "$INDEX" = vgt ] || [ "$INDEX" = vgt_oos ]; then
             for detail in "$(tail -n 2 "$RUNNER_TEMP/universe.log" | head -n 1)" "$(tail -n 1 "$RUNNER_TEMP/universe.log")"; do
               printf '::notice title=VGT universe coverage::%s\n' "${detail//%/%25}"
             done
@@ -462,7 +464,7 @@ jobs:
           path: data/backtest/sp500/shard/
           if-no-files-found: ignore
   sp500_report:
-    if: always() && !cancelled() && contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
+    if: always() && !cancelled() && contains(fromJSON('["sp500","nasdaq100","vgt","vgt_oos","sp500_research"]'), inputs.cohort) && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
     needs: [sp500_universe, sp500_scan]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -669,4 +671,111 @@ jobs:
           name: ${{ inputs.youtube_replay_run != '' && 'youtube-replay' || 'youtube-backtest' }}
           path: data/backtest/youtube/
           retention-days: 14
+          if-no-files-found: ignore
+  edgar_collect:
+    if: inputs.cohort == 'edgar_tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v6
+        with:
+          name: vgt-backtest
+          path: data/backtest/edgar-tests/reference
+          run-id: 49050456025
+          github-token: ${{ github.token }}
+      - uses: actions/cache@v5
+        with:
+          path: .cache/edgar-tests/edgar
+          key: edgar-tests-v1-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: edgar-tests-v1-${{ matrix.shard }}-
+      - name: Pull every EDGAR hit behind the monthly counts
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          python -m backtest.edgar_tests collect --reference data/backtest/edgar-tests/reference \
+            --output data/backtest/edgar-tests/hits --shard "$SHARD" --shards 4
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: edgar-tests-hits-${{ matrix.shard }}
+          path: data/backtest/edgar-tests/hits/
+          if-no-files-found: ignore
+  edgar_report:
+    if: always() && !cancelled() && inputs.cohort == 'edgar_tests'
+    needs: edgar_collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v6
+        with:
+          name: vgt-backtest
+          path: data/backtest/edgar-tests/reference
+          run-id: 49050456025
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: edgar-tests-hits-*
+          path: data/backtest/edgar-tests/hits
+      - uses: actions/download-artifact@v6
+        if: inputs.resume_run != ''
+        with:
+          name: vgt_oos-backtest
+          path: data/backtest/edgar-tests/oos
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Score the robustness tests
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: |
+          options=()
+          if [ -f data/backtest/edgar-tests/oos/coverage.csv ]; then
+            options+=(--oos data/backtest/edgar-tests/oos)
+          fi
+          mkdir -p data/backtest/edgar-tests/hits
+          python -m backtest.edgar_tests report --reference data/backtest/edgar-tests/reference \
+            --hits data/backtest/edgar-tests/hits --output data/backtest/edgar-tests/results "${options[@]}"
+      - name: Publish results
+        if: always() && !cancelled() && hashFiles('data/backtest/edgar-tests/results/report.md') != ''
+        run: |
+          cat data/backtest/edgar-tests/results/report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          text = Path("data/backtest/edgar-tests/results/report.md").read_text(encoding="utf-8")
+          parts = [""]
+          for line in text.splitlines(keepends=True):
+              if parts[-1] and len((parts[-1] + line).encode("utf-8")) > 3200:
+                  parts.append("")
+              parts[-1] += line
+          for number, part in enumerate(parts, 1):
+              escaped = part.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=EDGAR robustness ({number}/{len(parts)})::{escaped}")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: edgar-tests-backtest
+          path: data/backtest/edgar-tests/results/
           if-no-files-found: ignore

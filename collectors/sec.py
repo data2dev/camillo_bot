@@ -42,14 +42,18 @@ class Edgar:
             raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
         return int(total["value"])
 
-    def search(self, term: str, start: date, end: date, forms: list[str]) -> dict:
-        params = urlencode({
+    def search(self, term: str, start: date, end: date, forms: list[str], offset: int = 0) -> dict:
+        query = {
             "q": f'"{term}"',
             "dateRange": "custom",
             "startdt": start.isoformat(),
             "enddt": end.isoformat(),
             "forms": ",".join(forms),
-        })
+        }
+        if offset:
+            # Leave the first page's URL unchanged so existing caches still apply.
+            query["from"] = offset
+        params = urlencode(query)
         try:
             return self.client.get(f"{SEARCH}?{params}", validate=validate_search)["hits"]
         except ValueError as error:
