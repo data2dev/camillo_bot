@@ -210,3 +210,32 @@ class DecideTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeWikidata:
+    def __init__(self):
+        self.urls = []
+
+    def get(self, url, max_age=None):
+        from urllib.parse import parse_qs, urlsplit
+        self.urls.append(url)
+        q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        if q["action"] == "query":
+            hits = {"haswbstatement:P5531=0000940944": ["Q1"],
+                    "haswbstatement:P749=Q1 -haswbstatement:P31=Q5": ["Q3"]}.get(q["srsearch"], [])
+            return {"query": {"search": [{"title": h} for h in hits]}}
+        if q["props"] == "claims":
+            brand = {"mainsnak": {"datavalue": {"value": {"id": "Q2"}}}}
+            return {"entities": {"Q1": {"claims": {"P1716": [brand]}}}}
+        links = {"Q1": "Darden Restaurants", "Q2": "Olive Garden", "Q3": "LongHorn Steakhouse"}
+        return {"entities": {i: {"sitelinks": {"enwiki": {"title": links[i]}}} for i in q["ids"].split("|")}}
+
+
+class WikidataLookupTests(unittest.TestCase):
+    def test_candidates_from_cik_brands_and_reverse_links(self):
+        from walkforward.sources import Sources
+        sources = Sources.__new__(Sources)
+        sources.wikidata = FakeWikidata()
+        found = sources.product_candidates("940944", "DRI", 25)
+        self.assertEqual(found, [("company", "Darden Restaurants"), ("brand", "Olive Garden"),
+                                 ("subsidiary", "LongHorn Steakhouse")])

@@ -23,7 +23,7 @@ For each earnings release, entry is the close of the last session before the sch
 ## Product names (frozen at registration)
 
 - **Core cohort:** the hand-picked articles and Trends terms from the backtest and the manual check (Hoka + UGG for DECK, elf cosmetics for ELF, and so on).
-- **Automated cohort:** Wikidata is queried for the company (matched by SEC CIK or by NYSE/Nasdaq ticker) and the items linked to it as brand, subsidiary, owned item, product or manufactured item, keeping those with an English Wikipedia article and no people (up to 25, in that order of relation). Each is ranked by its total views over the 365 days before registration. The top article is kept, plus up to two more with at least 25% of its views. The Trends terms are those article titles without a trailing disambiguator such as "(company)". The articles, redirects and terms are written to the ledger at registration and never changed for that event.
+- **Automated cohort:** Wikidata is searched for the company (matched by its SEC CIK) and the items linked to it as brand, subsidiary, owned item, product or manufactured item, keeping those with an English Wikipedia article and no people (up to 25, in that order of relation). Each is ranked by its total views over the 365 days before registration. The top article is kept, plus up to two more with at least 25% of its views. The Trends terms are those article titles without a trailing disambiguator such as "(company)". The articles, redirects and terms are written to the ledger at registration and never changed for that event.
 
 ## Decision timeline
 

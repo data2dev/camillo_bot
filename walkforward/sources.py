@@ -13,9 +13,8 @@ from collectors.sec import SUBMISSIONS
 from utils.http import JsonClient
 
 NASDAQ = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
-WIKIDATA = "https://query.wikidata.org/sparql"
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 TRENDS_RSS = "https://trends.google.com/trending/rss?geo=US"
-EXCHANGES = ("wd:Q13677", "wd:Q82059")  # NYSE, Nasdaq
 
 
 def _agent():
@@ -29,8 +28,7 @@ class Sources:
         agent = _agent()
         self.wiki = JsonClient(cache / "wikipedia", agent, interval=1.0)
         self.views = JsonClient(cache / "pageviews", agent, interval=1.0)
-        self.wikidata = JsonClient(cache / "wikidata", agent, interval=1.0,
-                                   headers={"Accept": "application/sparql-results+json"})
+        self.wikidata = JsonClient(cache / "wikidata", agent, interval=1.0)
         self.edgar = JsonClient(cache / "sec", f"Camillo Bot Research {os.environ.get('SEC_CONTACT_EMAIL', '')}")
         self.nasdaq = JsonClient(cache / "nasdaq", "Mozilla/5.0", interval=1.0,
                                  headers={"Accept": "application/json"})
@@ -68,50 +66,59 @@ class Sources:
 
     # ------------------------------------------------------------ Wikidata products
 
-    def _sparql(self, query: str):
-        url = f"{WIKIDATA}?{urlencode({'query': query, 'format': 'json'})}"
-        return self.wikidata.get(url, max_age=86400)["results"]["bindings"]
+    # The SPARQL query service timed out from GitHub runners, so this uses the regular Wikidata API:
+    # CirrusSearch's haswbstatement for lookups by value, and wbgetentities for claims and sitelinks.
 
-    def company_items(self, cik: str, ticker: str) -> list[str]:
-        """Wikidata items for the issuer, matched by SEC CIK or by NYSE/Nasdaq ticker."""
-        # Two indexed lookups instead of one UNION, which times out on the query service.
-        query = f"""SELECT DISTINCT ?company WHERE {{
-  VALUES ?cik {{ "{int(cik):010d}" "{int(cik)}" }} ?company wdt:P5531 ?cik . }}"""
-        found = self._sparql(query)
-        if not found:
-            query = f"""SELECT DISTINCT ?company WHERE {{
-  ?st pq:P249 "{ticker}" . ?company p:P414 ?st . ?st ps:P414 ?ex .
-  VALUES ?ex {{ {' '.join(EXCHANGES)} }} }}"""
-            found = self._sparql(query)
-        return sorted({b["company"]["value"].rsplit("/", 1)[-1] for b in found})
+    def _wd(self, **params):
+        params.update(format="json", formatversion=2)
+        return self.wikidata.get(f"{WIKIDATA_API}?{urlencode(params)}", max_age=86400)
+
+    def _search(self, query: str, limit: int = 50) -> list[str]:
+        result = self._wd(action="query", list="search", srsearch=query, srnamespace=0, srlimit=limit)
+        return [hit["title"] for hit in result["query"]["search"]]
+
+    def _entities(self, ids: list[str], props: str) -> dict:
+        found = {}
+        for i in range(0, len(ids), 50):
+            found.update(self._wd(action="wbgetentities", ids="|".join(ids[i:i + 50]), props=props,
+                                  sitefilter="enwiki")["entities"])
+        return found
+
+    def company_items(self, cik: str) -> list[str]:
+        """Wikidata items whose SEC CIK (P5531) matches, in either padded or plain form."""
+        for value in (f"{int(cik):010d}", str(int(cik))):
+            hits = self._search(f"haswbstatement:P5531={value}")
+            if hits:
+                return hits
+        return []
 
     def product_candidates(self, cik: str, ticker: str, limit: int) -> list[tuple[str, str]]:
         """(relation, enwiki title) for the company and its brands, subsidiaries and products."""
-        companies = self.company_items(cik, ticker)
-        if not companies:
-            return []
-        values = " ".join(f"wd:{q}" for q in companies)
-        query = f"""
-SELECT DISTINCT ?rel ?title WHERE {{
-  VALUES ?company {{ {values} }}
-  {{ ?company wdt:P31 ?type . BIND(?company AS ?item) BIND("1 company" AS ?rel) }}
-  UNION {{ ?company wdt:P1716 ?item . BIND("2 brand" AS ?rel) }}
-  UNION {{ ?company wdt:P355 ?item . BIND("3 subsidiary" AS ?rel) }}
-  UNION {{ ?item wdt:P749 ?company . BIND("3 subsidiary" AS ?rel) }}
-  UNION {{ ?item wdt:P127 ?company . BIND("4 owned" AS ?rel) }}
-  UNION {{ ?company wdt:P1056 ?item . BIND("5 product" AS ?rel) }}
-  UNION {{ ?item wdt:P176 ?company . BIND("6 manufactured" AS ?rel) }}
-  FILTER(BOUND(?item))
-  FILTER NOT EXISTS {{ ?item wdt:P31 wd:Q5 }}
-  ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .
-}} LIMIT 500"""
-        seen, result = set(), []
-        for binding in sorted(self._sparql(query), key=lambda b: (b["rel"]["value"], b["title"]["value"])):
-            title = binding["title"]["value"]
-            if title in seen or title.startswith("List of"):
+        companies = self.company_items(cik)
+        related: list[tuple[str, str]] = []
+        forward = {"P1716": "2 brand", "P355": "3 subsidiary", "P1056": "5 product"}
+        reverse = {"P749": "3 subsidiary", "P127": "4 owned", "P176": "6 manufactured"}
+        for company, entity in self._entities(companies, "claims").items():
+            related.append(("1 company", company))
+            for prop, rel in forward.items():
+                for claim in entity.get("claims", {}).get(prop, []):
+                    value = claim["mainsnak"].get("datavalue", {}).get("value", {})
+                    if isinstance(value, dict) and value.get("id"):
+                        related.append((rel, value["id"]))
+            for prop, rel in reverse.items():
+                related += [(rel, q) for q in self._search(f"haswbstatement:{prop}={company} -haswbstatement:P31=Q5")]
+        best: dict[str, str] = {}
+        for rel, item in related:
+            best[item] = min(rel, best.get(item, rel))
+        titles = {q: e.get("sitelinks", {}).get("enwiki", {}).get("title")
+                  for q, e in self._entities(sorted(best), "sitelinks").items()}
+        result, seen = [], set()
+        for item, rel in sorted(best.items(), key=lambda kv: (kv[1], titles.get(kv[0]) or "")):
+            title = titles.get(item)
+            if not title or title in seen or title.startswith("List of"):
                 continue
             seen.add(title)
-            result.append((binding["rel"]["value"][2:], title))
+            result.append((rel[2:], title))
         return result[:limit]
 
     # ------------------------------------------------------------ Wikipedia
