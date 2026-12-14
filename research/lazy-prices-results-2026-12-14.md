@@ -15,7 +15,7 @@ Run: [Actions 49303598727](https://github.com/data2dev/camillo_bot/actions/runs/
 - The paper's edge came from slow price drift across thousands of stocks over 1995–2014, and it has reportedly weakened since publication.
 - 250 survivors is a small sample, and it is missing many of the worst losers.
 - A 3-month window is shorter than the paper's main horizon.
-- Section extraction is regex-based. It missed MD&A in about 18% of reports and risk factors in about 22%, mostly 10-Qs that only point back to the 10-K.
+- Section extraction is regex-based. It missed MD&A in about 5% of reports and risk factors in about 21%, mostly 10-Qs that only point back to the 10-K.
 
 ## Full report from the run
 
