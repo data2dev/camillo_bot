@@ -1,4 +1,4 @@
-"""Collect and replay the inputs for a monthly Google Trends earnings study."""
+"""Collect and replay Google Trends earnings study inputs."""
 
 import argparse
 import csv
@@ -16,11 +16,21 @@ from collectors.sec import SUBMISSIONS
 from utils.http import JsonClient
 
 CASES = {"TTWO": ("0000946581", "GTA 6"), "OC": ("0001370946", "roof repair")}
+PRODUCT_EVENTS = {
+    "MAT": ("0000063276", date(2023, 7, 26)),
+    "AAPL": ("0000320193", date(2024, 10, 31)),
+    "NKE": ("0000320187", date(2025, 3, 20)),
+    "TTWO": ("0000946581", date(2026, 11, 9)),
+}
 START = date(2022, 1, 1)
 EASTERN = ZoneInfo("America/New_York")
+# Item 2.02 and Exhibit 99.1 date this earnings release July 26 despite the
+# earlier report date on the cover page of this multi-item filing.
+# https://www.sec.gov/Archives/edgar/data/63276/000162828023025710/matq22023exhibit991.htm
+CONFIRMED_RELEASES = {"0001628280-23-025710": "2023-07-26"}
 
 
-def collect(end, cache):
+def collect(end, cache, products=False):
     contact = os.environ["SEC_CONTACT_EMAIL"]
     edgar = JsonClient(cache / "sec", f"Camillo Bot Research {contact}")
     benchmark = adjusted_closes("SPY", START - timedelta(days=7), end, cache / "prices")
@@ -28,7 +38,8 @@ def collect(end, cache):
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("ticker", "filing", "report_date", "accepted", "accession", "entry", "same_day",
                      "next_day", "stock_same", "spy_same", "stock_next", "spy_next"))
-    for ticker, (cik, _) in CASES.items():
+    issuers = PRODUCT_EVENTS if products else CASES
+    for ticker, (cik, _) in issuers.items():
         closes = adjusted_closes(ticker, sessions[0], end, cache / "prices")
         filings = edgar.get(f"{SUBMISSIONS}CIK{cik}.json", max_age=86400)["filings"]
         tables = [filings["recent"]]
@@ -42,6 +53,8 @@ def collect(end, cache):
                 continue
             release = date.fromisoformat(filed)
             if not START <= release <= end:
+                continue
+            if products and release != PRODUCT_EVENTS[ticker][1]:
                 continue
             before = bisect_left(sessions, release)
             after = bisect_right(sessions, release)
@@ -71,7 +84,8 @@ def read_months(path, term):
 
 def reaction_timing(row):
     # A delayed filing does not establish the public announcement time.
-    if row["report_date"] != row["filing"]:
+    release_date = CONFIRMED_RELEASES.get(row["accession"], row["report_date"])
+    if release_date != row["filing"]:
         return None
     accepted = datetime.fromisoformat(row["accepted"].replace("Z", "+00:00")).astimezone(EASTERN)
     if accepted.date().isoformat() != row["filing"]:
@@ -81,6 +95,43 @@ def reaction_timing(row):
     if accepted.time() >= time(16):
         return "next"
     return None
+
+
+def score_products(events, exports):
+    with events.open(newline="") as file:
+        earnings = {row["ticker"]: row for row in csv.DictReader(file)}
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("ticker", "earnings", "entry", "exit", "coverage", "peak_dates",
+                     "recent_mean", "baseline_mean", "ratio", "qualifies", "stock_return", "excess_vs_spy"))
+    for ticker, path in zip(PRODUCT_EVENTS, exports, strict=True):
+        row = earnings[ticker]
+        timing = reaction_timing(row)
+        entry = date.fromisoformat(row["entry"])
+        with path.open(newline="", encoding="utf-8-sig") as file:
+            dates = {}
+            reader = csv.reader(file)
+            next(reader)
+            for day, value in reader:
+                observed = date.fromisoformat(day)
+                if observed in dates:
+                    raise ValueError(f"Duplicate observation for {day} in {path}")
+                dates[observed] = int(value)
+        peak = max(dates.values())
+        peak_dates = " ".join(str(day) for day in sorted(dates) if dates[day] == peak)
+        required = [entry - timedelta(days=offset) for offset in range(35, 0, -1)]
+        baseline, recent, ratio, qualifies = "", "", "", ""
+        coverage = "incomplete_daily_window"
+        if all(day in dates for day in required):
+            baseline = mean(dates[day] for day in required[:28])
+            recent = mean(dates[day] for day in required[28:])
+            coverage = "complete" if baseline else "zero_baseline"
+            if baseline:
+                ratio = recent / baseline
+                qualifies = ratio >= 2
+        ret = float(row[f"stock_{timing}"]) if timing else ""
+        excess = ret - float(row[f"spy_{timing}"]) if timing else ""
+        writer.writerow((ticker, row["filing"], entry, row[f"{timing}_day"] if timing else "",
+                         coverage, peak_dates, recent, baseline, ratio, qualifies, ret, excess))
 
 
 def score(events, gta, roofing):
@@ -127,15 +178,22 @@ def main():
     live = commands.add_parser("collect")
     live.add_argument("--end", type=date.fromisoformat, default=date.today())
     live.add_argument("--cache", type=Path, default=Path("data/cache"))
+    live.add_argument("--products", action="store_true")
     replay = commands.add_parser("score")
     replay.add_argument("events", type=Path)
     replay.add_argument("gta", type=Path)
     replay.add_argument("roofing", type=Path)
+    products = commands.add_parser("score-products")
+    products.add_argument("events", type=Path)
+    products.add_argument("exports", type=Path, nargs=4, metavar="CSV",
+                          help="Barbie, iPhone, Nike and GTA 6 exports in that order")
     args = parser.parse_args()
     if args.command == "collect":
-        collect(args.end, args.cache)
-    else:
+        collect(args.end, args.cache, args.products)
+    elif args.command == "score":
         score(args.events, args.gta, args.roofing)
+    else:
+        score_products(args.events, args.exports)
 
 
 if __name__ == "__main__":

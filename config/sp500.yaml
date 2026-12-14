@@ -1,0 +1,20 @@
+evaluation_start: 2024-01-01
+evaluation_end: 2026-06-30
+as_of: 2026-12-11
+members_revision: a2430f2af0c79ddf0748e91de11bdeb1616ab5a7
+metadata:
+  - {date: 2023-12-31, revision: a9ae84af4152b8d9a7ef821eccda708a7a44469e}
+  - {date: 2024-12-10, revision: 090f30b1f689fcae5d7af1d2f3342bcc9dbc4ed2, archive: true}
+  - {date: 2024-12-27, revision: f455575f4e89aebf51dab5c91a470b41b68a4234}
+  - {date: 2025-08-12, revision: b61fb6f07286691ee86971cab9956182094aca1f}
+  - {date: 2025-11-16, revision: 58490ec8ea42827b6df808ff1e68dff51144f09f, archive: true}
+  - {date: 2026-06-09, revision: c403a121c2e766840f34837738cdd4725eeda818, archive: true}
+share_snapshots:
+  2024: 2023-12-29
+  2025: 2024-12-31
+  2026: 2025-12-31
+# U.S. top-ten issuer exclusions, dated at the prior year-end. CIKs combine share classes.
+exclude_ciks:
+  2024: [320193, 789019, 1652044, 1018724, 1045810, 1326801, 1318605, 1067983, 59478, 1403161]
+  2025: [320193, 789019, 1652044, 1018724, 1045810, 1326801, 1318605, 1067983, 59478, 1730168]
+  2026: [320193, 789019, 1652044, 1018724, 1045810, 1326801, 1318605, 1067983, 59478, 1730168]

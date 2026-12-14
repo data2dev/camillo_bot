@@ -1,0 +1,11 @@
+index_name: Nasdaq-100
+nasdaq_revision: 2bafbd087425f609ea9adbb6e45772b5a23cfbfb
+crosscheck_revision: e75eec239bc02b1a04e828efa34e7e078d86ea1d
+cap_floor: null
+exit_after_report_date: true
+post_earnings_sessions: 1
+exclude_ciks:
+  # AAPL, MSFT, Alphabet, AMZN, NVDA, META, TSLA and AVGO plus the two listed at the end.
+  2024: [320193, 789019, 1652044, 1018724, 1045810, 1326801, 1318605, 1730168, 937966, 909832]  # ASML, COST
+  2025: [320193, 789019, 1652044, 1018724, 1045810, 1326801, 1318605, 1730168, 909832, 1065280]  # COST, NFLX
+  2026: [320193, 789019, 1652044, 1018724, 1045810, 1326801, 1318605, 1730168, 937966, 1321655]  # ASML, PLTR
