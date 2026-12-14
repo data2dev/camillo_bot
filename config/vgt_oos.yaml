@@ -1,0 +1,38 @@
+# Out-of-sample VGT replay for the pre-registered EDGAR robustness tests
+# (research/edgar-robustness-2026-12-14.md). Same rule as vgt.yaml, earlier years.
+index_name: VGT + Alphabet and Meta, 2020-2023 out-of-sample
+evaluation_start: 2020-01-01
+evaluation_end: 2023-12-31
+as_of: 2024-09-30
+cap_floor: null
+exit_after_report_date: true
+post_earnings_sessions: 1
+mark_excluded_caps: true
+fund_ticker: VGT
+include_symbols: [GOOGL, META]
+# Public N-PORT portfolios start in late 2019. Months before the first one are
+# skipped and reported, not filled with a later portfolio.
+skip_months_before_first_portfolio: true
+share_snapshots:
+  2020: 2019-12-31
+  2021: 2020-12-31
+  2022: 2021-12-31
+  2023: 2022-12-30
+# Scan every issuer. backtest.edgar_tests derives each year's top ten from the
+# January cap estimates, the same ranking rule as the dated list in vgt.yaml.
+exclude_ciks: {2020: [], 2021: [], 2022: [], 2023: []}
+metadata:
+  - {date: 2019-12-15, revision: 941182998c9b7992adfe9a3064d86b4bcb6edeb8, archive: true}
+  - {date: 2020-04-21, revision: 398feb1bacf9337960a870012b4ad330a91db7fc, archive: true}
+  - {date: 2020-12-05, revision: 28ee5f48ddd851c639fb3da7eef6077f2d68e82d, archive: true}
+  - {date: 2021-06-11, revision: 8c516478730eec1493c9edd1fb9995424b7f6cbb, archive: true}
+  - {date: 2022-01-15, revision: b08e292acb41fbc08230bfa07cbc5ad0b5733826, archive: true}
+  - {date: 2022-08-13, revision: e40a43d9af13fe969d046e4cdee66740e0743445, archive: true}
+  - {date: 2022-12-30, revision: 22aeb7a542c7c69568f81f0bac637ff217b3d466, archive: true}
+  - {date: 2023-08-02, revision: 3321f6c721c6cd6882abf2e825464dcfa80b1e0c, archive: true}
+  - {date: 2023-12-31, revision: a9ae84af4152b8d9a7ef821eccda708a7a44469e}
+  - {date: 2024-12-10, revision: 090f30b1f689fcae5d7af1d2f3342bcc9dbc4ed2, archive: true}
+  - {date: 2024-12-27, revision: f455575f4e89aebf51dab5c91a470b41b68a4234}
+  - {date: 2025-08-12, revision: b61fb6f07286691ee86971cab9956182094aca1f}
+  - {date: 2025-11-16, revision: 58490ec8ea42827b6df808ff1e68dff51144f09f, archive: true}
+  - {date: 2026-06-09, revision: c403a121c2e766840f34837738cdd4725eeda818, archive: true}

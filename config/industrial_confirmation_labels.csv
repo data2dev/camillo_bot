@@ -1,0 +1,17 @@
+ticker,signal_date,label,source_url,reason
+ALLE,2021-04-01,unconfirmed,,Competition comparisons and career or director biographies; no dated customer purchase from Allegion.
+CPRT,2020-12-01,unconfirmed,,Bankruptcy filings reference the unrelated Brazilian Copart 4 entity; other mentions are a director biography and an isolated name.
+CTAS,2022-08-01,unconfirmed,,Executive history and peer comparisons plus contractual name references; no disclosed dated sale by Cintas.
+ETN,2022-10-01,unconfirmed,,Career histories and a competitor list; Eaton was the buyer in the cited 2019 acquisition.
+FTV,2020-11-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/752714/000156459020048837/mgrc-10q_20200930.htm,McGrath repeats a general purchasing relationship with Tektronix; it gives no new transaction date or scale.
+GNRC,2022-01-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/1538789/000117184321008260/exh_991.htm,Repeated references concern Generac buying ecobee equity; no customer order for Generac products.
+IEX,2021-02-01,unresolved,https://www.sec.gov/Archives/edgar/data/1401708/000140170820000212/nstg-20200930.htm,NanoString names IDEX as a component manufacturer but the sampled passage gives no new order date or volume; most remaining excerpts are isolated names.
+IR,2023-11-01,unresolved,https://www.sec.gov/Archives/edgar/data/892553/000089255323000143/earningsslides_09-30x202.htm,Four of eight documents lack matching text and one other excerpt is a heading. Substantive excerpts concern Ingersoll Rand buying an operating business and a director biography.
+LUV,2020-07-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/1173382/000117338220000006/cae_033120xex3mda.htm,CAE supplies the 700-pilot training program to Southwest; other references concern existing business or peer and competitor comparisons.
+ROK,2021-10-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/857005/000156459021040209/ptc-10q_20210630.htm,PTC describes its own subscription orders tied to minimum commitments and warns that they may not sell through to end users.
+RSG,2021-01-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/1731289/000173128920000069/nkla-20200930.htm,Nikola is the supplier in the 2500-truck order; Republic Services is buying the trucks.
+RTX,2020-08-01,unconfirmed,,Substantive excerpts concern the merger and name change or list competitors; no dated customer purchase from Raytheon.
+SWK,2022-08-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/1579241/000157924122000055/alle-20220630.htm,Allegion paid for the Access Technologies business; the dollar amount is a divestiture price.
+TDY,2021-07-01,unconfirmed,,FLIR merger and company executive or competitor mentions; no dated customer purchase from Teledyne.
+URI,2021-07-01,unconfirmed,,Career biographies and competition language plus United Rentals acquiring General Finance; no new customer order for United Rentals.
+VRSK,2020-08-01,unconfirmed,https://www.sec.gov/Archives/edgar/data/1646972/000164697220000022/acify1910-k.htm,The explicit purchase refers to a Verisk acquisition in 2012; other references are peer valuations and biographies.

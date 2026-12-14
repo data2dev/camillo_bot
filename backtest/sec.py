@@ -20,7 +20,9 @@ class Outcome:
 
 
 def evaluation_periods(settings):
-    periods = {"calibration": settings["evaluation_start"]}
+    periods = {}
+    if settings["evaluation_start"] < settings["holdout_start"]:
+        periods["calibration"] = settings["evaluation_start"]
     if "replication_start" in settings:
         periods["replication"] = settings["replication_start"]
     periods["holdout"] = settings["holdout_start"]
@@ -55,7 +57,11 @@ def evaluate(ticker, counts, earnings_dates, prices, benchmark, settings):
             yield Outcome(*identity, "missing_prices", earnings, entry, exit_day)
         elif entry >= earnings:
             yield Outcome(*identity, "no_pre_earnings_session", earnings, entry, exit_day)
-        elif next_period < len(period_starts) and exit_day >= period_starts[next_period]:
+        elif (
+            "walk_forward" not in settings
+            and next_period < len(period_starts)
+            and exit_day >= period_starts[next_period]
+        ):
             status = (
                 "crosses_holdout_boundary" if period_names[next_period] == "holdout"
                 else "crosses_replication_boundary"
