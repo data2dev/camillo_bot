@@ -33,3 +33,65 @@ youtube:
   min_weekly_demand_channels: 2
   min_lift: 2.0
   persistence_weeks: 2
+sec_broad:
+  history_start: 2020-01-01
+  evaluation_start: 2022-01-01
+  holdout_start: 2025-01-01
+  evaluation_end: 2026-06-30
+  as_of: 2026-12-11
+  walk_forward:
+    start: 2024-01-01
+    ratios: [1.5, 1.75, 2.0]
+    min_completed_signals: 5
+  sensitivity:
+    1.25× growth: {min_yoy_ratio: 1.25}
+    One-month persistence: {persistence_months: 1}
+    1.25× for three months: {min_yoy_ratio: 1.25, persistence_months: 3}
+    1.50× for three months: {persistence_months: 3}
+  growth_tiers:
+    thresholds: [1.25, 1.30, 1.35, 1.40, 1.45, 1.50]
+    rules: [1.25× growth, 1.25× for three months]
+sec_small: &size_cohort
+  history_start: 2023-09-01
+  evaluation_start: 2025-01-01
+  holdout_start: 2025-01-01
+  evaluation_end: 2026-06-30
+  as_of: 2026-12-11
+  min_yoy_ratio: 1.25
+  benchmark: IWM
+  market_cap:
+    snapshot: 2024-12-31
+    minimum: 300000000
+    maximum: 2000000000
+  sensitivity:
+    1.50× for two months: {min_yoy_ratio: 1.5}
+sec_mid:
+  <<: *size_cohort
+  benchmark: IJH
+  market_cap:
+    snapshot: 2024-12-31
+    minimum: 2000000000
+    maximum: 10000000000
+sec_large: &large_cohort
+  <<: *size_cohort
+  benchmark: RSP
+  min_yoy_ratio: 1.5
+  compare_pre_earnings_entry: true
+  sensitivity:
+    1.25× for two months: {min_yoy_ratio: 1.25}
+  market_cap:
+    snapshot: 2024-12-31
+    minimum: 10000000000
+    excluded_issuers:
+      Apple: '0000320193'
+      NVIDIA: '0001045810'
+      Microsoft: '0000789019'
+      Amazon: '0001018724'
+      Alphabet: '0001652044'
+      Meta Platforms: '0001326801'
+      Tesla: '0001318605'
+      Broadcom: '0001730168'
+      Berkshire Hathaway: '0001067983'
+      Eli Lilly: '0000059478'
+sec_large_fresh:
+  <<: *large_cohort

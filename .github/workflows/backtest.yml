@@ -4,14 +4,60 @@ on:
   workflow_dispatch:
     inputs:
       cohort:
-        description: Companies to evaluate
+        description: Cohort to evaluate
         type: choice
-        default: original
+        default: large
         options:
           - original
           - expanded
+          - broad
+          - small
+          - mid
+          - large
+          - large_fresh
+          - sp500
+          - sp500_research
+          - filing_audit
+          - tech_sizing
+          - nasdaq100
+          - vgt
           - youtube
           - trends
+      sp500_pilot:
+        description: Run only the selected index's workflow smoke cases
+        type: boolean
+        default: false
+      reuse_sp500_counts_run:
+        description: Optional S&P 500 report run ID for reusing matching SEC counts
+        type: string
+        required: false
+      resume_run:
+        description: Earlier run ID for the same cohort and search settings
+        type: string
+        required: false
+      replay_inputs:
+        description: Replay saved inputs without rescanning
+        type: boolean
+        default: false
+      refresh_macro_for_replay:
+        description: Fetch FRED data when the saved research run has no report
+        type: boolean
+        default: false
+      filing_holdout:
+        description: Review the unseen 2020–23 industrial filing sample
+        type: boolean
+        default: false
+      tech_sizing_source:
+        description: Source artifact for the tech sizing comparison
+        type: choice
+        options:
+          - sp500_research
+          - vgt
+        default: sp500_research
+      vgt_threshold_grid:
+        description: Compare growth thresholds by size for the VGT cohort
+        type: boolean
+        default: false
       youtube_replay_run:
         description: Optional earlier YouTube run ID for replaying its saved inputs
         required: false
@@ -25,9 +71,200 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: ${{ inputs.cohort == 'tech_sizing' && format('sec-tech-sizing-{0}', inputs.tech_sizing_source) || contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && inputs.replay_inputs && 'sec-index-report' || 'sec-edgar-backtest' }}
+  cancel-in-progress: false
+
 jobs:
+  tech_sizing:
+    if: inputs.cohort == 'tech_sizing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Require a source tech trade study
+        if: inputs.resume_run == ''
+        run: |
+          echo 'Set resume_run to a completed study run matching tech_sizing_source.' >&2
+          exit 1
+      - uses: actions/download-artifact@v6
+        with:
+          name: ${{ inputs.tech_sizing_source }}-backtest
+          path: data/backtest/tech-sizing-source
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Replay calendar-aware position sizes
+        env:
+          SOURCE: ${{ inputs.tech_sizing_source }}
+        run: |
+          if python -m backtest.tech_sizing --trades data/backtest/tech-sizing-source/trades.csv \
+            --output data/backtest/tech-sizing --source "$SOURCE" --include-discovery \
+            > "$RUNNER_TEMP/tech-sizing.log" 2>&1; then
+            cat "$RUNNER_TEMP/tech-sizing.log"
+          else
+            cat "$RUNNER_TEMP/tech-sizing.log"
+            detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/tech-sizing.log" | tail -n 1)
+            printf '::error title=Sizing replay failed::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
+      - name: Publish sizing results
+        if: always() && !cancelled() && hashFiles('data/backtest/tech-sizing/report.md') != ''
+        run: |
+          cat data/backtest/tech-sizing/report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          report = Path("data/backtest/tech-sizing/report.md").read_text()
+          lines = report.splitlines(keepends=True)
+          chunks = [""]
+          for line in lines:
+              if len((chunks[-1] + line).encode("utf-8")) > 3200:
+                  chunks.append("")
+              chunks[-1] += line
+          for index, chunk in enumerate(chunks, 1):
+              escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=Tech sizing results {index}::{escaped}")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: tech-position-sizing
+          path: data/backtest/tech-sizing/
+          if-no-files-found: ignore
+  filing_audit:
+    if: inputs.cohort == 'filing_audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Require a source study run
+        if: inputs.resume_run == ''
+        run: |
+          echo 'Set resume_run to a completed sp500_research study run.' >&2
+          exit 1
+      - uses: actions/download-artifact@v6
+        if: '!inputs.replay_inputs'
+        with:
+          name: sp500_research-backtest
+          path: data/backtest/filing-source
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        if: inputs.replay_inputs
+        with:
+          name: industrial-filing-audit
+          path: data/backtest/filing-audit
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Collect filing context for industrial signals
+        if: '!inputs.replay_inputs'
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          PILOT: ${{ inputs.sp500_pilot }}
+          HOLDOUT: ${{ inputs.filing_holdout }}
+        run: |
+          max_events=50
+          if [ "$PILOT" = true ]; then max_events=8; fi
+          options=()
+          if [ "$HOLDOUT" = true ]; then
+            max_events=16
+            options+=(--holdout --filings-per-window 8)
+          fi
+          if python -m backtest.filing_audit --trades data/backtest/filing-source/trades.csv \
+            --output data/backtest/filing-audit --max-events "$max_events" "${options[@]}" \
+            > "$RUNNER_TEMP/audit.log" 2>&1; then
+            cat "$RUNNER_TEMP/audit.log"
+          else
+            cat "$RUNNER_TEMP/audit.log"
+            detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/audit.log" | tail -n 1)
+            printf '::error title=Filing audit stopped::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
+      - name: Publish filing audit summary
+        if: always() && !cancelled()
+        env:
+          HOLDOUT: ${{ inputs.filing_holdout }}
+        run: |
+          if [ ! -f data/backtest/filing-audit/report.md ] && [ -f data/backtest/filing-audit/trade_outcomes.csv ]; then
+            options=()
+            if [ "$HOLDOUT" = true ]; then options+=(--holdout); fi
+            python -m backtest.filing_audit --replay --output data/backtest/filing-audit "${options[@]}"
+          fi
+          if [ ! -f data/backtest/filing-audit/report.md ]; then
+            find data/backtest/filing-audit -maxdepth 1 -type f -printf '::notice title=Partial audit file::%f\n'
+            exit 1
+          fi
+          cat data/backtest/filing-audit/report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          text = Path("data/backtest/filing-audit/report.md").read_text()
+          overview, _, examples = text.partition("## Filing excerpts\n")
+          sections = [overview, ""]
+          for line in examples.splitlines():
+              if line.startswith("- **"):
+                  if len((sections[-1] + line).encode("utf-8")) > 3200:
+                      sections.append("")
+                  sections[-1] += line + "\n"
+          for number, value in enumerate(sections[:8], 1):
+              if value:
+                  escaped = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::notice title=Filing audit {number}::{escaped}")
+          Path("data/backtest/filing-audit/remaining_excerpts.txt").write_text(
+              "\n".join(sections[8:]), encoding="utf-8"
+          )
+          PY
+      - name: Publish remaining holdout filing excerpts
+        if: inputs.filing_holdout && hashFiles('data/backtest/filing-audit/remaining_excerpts.txt') != ''
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("data/backtest/filing-audit/remaining_excerpts.txt")
+          chunk, number = "", 9
+          for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
+              if len((chunk + line).encode("utf-8")) > 3200:
+                  escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::notice title=Filing audit {number}::{escaped}")
+                  chunk, number = "", number + 1
+              chunk += line
+          if chunk.strip():
+              escaped = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=Filing audit {number}::{escaped}")
+          PY
+      - name: Compare trades against frozen filing labels
+        if: inputs.replay_inputs && inputs.filing_holdout && hashFiles('config/industrial_confirmation_labels.csv') != ''
+        run: |
+          python -m backtest.filing_confirmation --labels config/industrial_confirmation_labels.csv \
+            --audit-dir data/backtest/filing-audit
+          cat data/backtest/filing-audit/confirmation_results.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          report = Path("data/backtest/filing-audit/confirmation_results.md").read_text()
+          escaped = report.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::notice title=Independent demand confirmation results::{escaped}")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: industrial-filing-audit
+          path: data/backtest/filing-audit/
+          if-no-files-found: ignore
   sec:
-    if: inputs.cohort == 'original' || inputs.cohort == 'expanded'
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -42,21 +279,52 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run tests
         run: python -m unittest discover -s tests -v
+      - name: Download previous counts
+        if: inputs.resume_run != ''
+        uses: actions/download-artifact@v6
+        with:
+          name: sec-backtest
+          path: ${{ runner.temp }}/previous-backtest
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
       - name: Run SEC backtest
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
           BACKTEST_COHORT: ${{ inputs.cohort }}
-        run: python -m backtest.run_backtest sec --cohort "$BACKTEST_COHORT"
+          RESUME_RUN: ${{ inputs.resume_run }}
+          REPLAY_INPUTS: ${{ inputs.replay_inputs }}
+        run: |
+          options=(--cohort "$BACKTEST_COHORT")
+          if [ "$REPLAY_INPUTS" = true ]; then
+            if [ -z "$RESUME_RUN" ]; then
+              echo 'An earlier run ID is required to replay inputs.' >&2
+              exit 1
+            fi
+            previous="$RUNNER_TEMP/previous-backtest"
+            options+=(--counts "$previous/counts.csv" --earnings "$previous/earnings.csv" --prices "$previous/prices.csv")
+            case "$BACKTEST_COHORT" in
+              small|mid|large|large_fresh) options+=(--market-caps "$previous/market_caps.csv") ;;
+            esac
+          elif [ -n "$RESUME_RUN" ]; then
+            options+=(--resume-counts "$RUNNER_TEMP/previous-backtest/counts.csv")
+          fi
+          python -m backtest.run_backtest sec "${options[@]}"
       - name: Add report to run summary
         if: always()
         run: |
           if [ -f data/backtest/sec/report.md ]; then
             cat data/backtest/sec/report.md >> "$GITHUB_STEP_SUMMARY"
-            report=$(cat data/backtest/sec/report.md)
-            report=${report//%/%25}
-            report=${report//$'\r'/%0D}
-            report=${report//$'\n'/%0A}
-            printf '::notice title=SEC backtest report::%s\n' "$report"
+            python - <<'PY'
+          from pathlib import Path
+
+          report = Path("data/backtest/sec/report.md").read_text(encoding="utf-8")
+          for index, section in enumerate(report.split("\n## ")):
+              heading, _, _ = section.partition("\n")
+              label = heading.removeprefix("# ")
+              body = ("## " if index else "") + section
+              body = body.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::notice title=SEC backtest report - {label}::{body}")
+          PY
           fi
       - name: Upload report and inputs
         if: always()
@@ -64,6 +332,245 @@ jobs:
         with:
           name: sec-backtest
           path: data/backtest/sec/
+          if-no-files-found: ignore
+  sp500_universe:
+    if: contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && !inputs.replay_inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.prepare.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/cache@v5
+        if: inputs.cohort == 'vgt'
+        with:
+          path: data/backtest/sp500/edgar
+          key: vgt-universe-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vgt-universe-v1-
+      - uses: actions/download-artifact@v6
+        if: inputs.cohort == 'vgt' && inputs.vgt_threshold_grid && inputs.resume_run != '' && !inputs.sp500_pilot
+        with:
+          name: vgt-universe
+          path: data/backtest/sp500
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - id: prepare
+        env:
+          INDEX: ${{ inputs.cohort }}
+          PILOT: ${{ inputs.sp500_pilot }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: |
+          shard_count=24
+          if [ "$INDEX" = nasdaq100 ]; then shard_count=8; fi
+          if [ "$INDEX" = vgt ]; then shard_count=16; fi
+          if [ "$PILOT" = true ]; then shard_count=1; fi
+          if [ -f data/backtest/sp500/universe.csv ]; then
+            python - <<'PY' >> "$GITHUB_OUTPUT"
+          import csv
+          import json
+          with open("data/backtest/sp500/universe.csv", newline="") as source:
+              shards = sorted({int(row["shard"]) for row in csv.DictReader(source)})
+          if len(shards) < 2:
+              raise SystemExit("Use a full VGT run to resume the threshold grid.")
+          print("shards=" + json.dumps(shards))
+          PY
+            exit 0
+          fi
+          if ! python -m backtest.sp500 --index "$INDEX" prepare --output data/backtest/sp500 --shards "$shard_count" > "$RUNNER_TEMP/universe.log" 2>&1; then
+            cat "$RUNNER_TEMP/universe.log"
+            detail=$(tail -n 1 "$RUNNER_TEMP/universe.log")
+            printf '::error title=Universe preparation failed::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/universe.log"
+          if [ "$INDEX" = vgt ]; then
+            for detail in "$(tail -n 2 "$RUNNER_TEMP/universe.log" | head -n 1)" "$(tail -n 1 "$RUNNER_TEMP/universe.log")"; do
+              printf '::notice title=VGT universe coverage::%s\n' "${detail//%/%25}"
+            done
+          fi
+          python -c 'import json,sys; print("shards=" + json.dumps(list(range(int(sys.argv[1])))))' "$shard_count" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.cohort }}-universe
+          path: |
+            data/backtest/sp500/universe.csv
+            data/backtest/sp500/fund_holdings.csv
+          if-no-files-found: error
+  sp500_scan:
+    if: needs.sp500_universe.result == 'success'
+    needs: sp500_universe
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: ${{ fromJSON(needs.sp500_universe.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/download-artifact@v6
+        with:
+          name: ${{ inputs.cohort }}-universe
+          path: data/backtest/sp500/input
+      - uses: actions/download-artifact@v6
+        if: (inputs.cohort == 'nasdaq100' || inputs.cohort == 'vgt' || inputs.cohort == 'sp500_research') && (inputs.resume_run != '' || inputs.reuse_sp500_counts_run != '')
+        with:
+          name: ${{ inputs.resume_run != '' && format('{0}-backtest', inputs.cohort) || 'sp500-backtest' }}
+          path: data/backtest/sp500/previous
+          run-id: ${{ inputs.resume_run || inputs.reuse_sp500_counts_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache@v5
+        with:
+          path: .cache/sp500/edgar
+          key: ${{ inputs.cohort }}-edgar-v1-${{ inputs.sp500_pilot }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ inputs.cohort }}-edgar-v1-${{ inputs.sp500_pilot }}-${{ matrix.shard }}-
+      - name: Scan dated company histories
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          INDEX: ${{ inputs.cohort }}
+          SHARD: ${{ matrix.shard }}
+          PILOT: ${{ inputs.sp500_pilot }}
+          THRESHOLD_GRID: ${{ inputs.cohort == 'vgt' && inputs.vgt_threshold_grid }}
+        run: |
+          options=()
+          if [ "$PILOT" = true ]; then options+=(--pilot); fi
+          if [ "$THRESHOLD_GRID" = true ]; then options+=(--threshold-grid); fi
+          if [ -f data/backtest/sp500/previous/counts.csv ]; then
+            options+=(--reuse-counts data/backtest/sp500/previous/counts.csv)
+          fi
+          python -m backtest.sp500 --index "$INDEX" scan --shard "$SHARD" --universe data/backtest/sp500/input/universe.csv \
+            --output data/backtest/sp500/shard "${options[@]}"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ${{ inputs.cohort }}-shard-${{ matrix.shard }}
+          path: data/backtest/sp500/shard/
+          if-no-files-found: ignore
+  sp500_report:
+    if: always() && !cancelled() && contains(fromJSON('["sp500","nasdaq100","vgt","sp500_research"]'), inputs.cohort) && (inputs.replay_inputs || needs.sp500_universe.result == 'success')
+    needs: [sp500_universe, sp500_scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Validate report replay
+        if: inputs.replay_inputs && inputs.resume_run == ''
+        run: |
+          echo 'An earlier run ID is required to rebuild the index report.' >&2
+          exit 1
+      - uses: actions/download-artifact@v6
+        with:
+          name: ${{ inputs.cohort }}-universe
+          path: data/backtest/sp500/universe
+          run-id: ${{ inputs.replay_inputs && inputs.resume_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: ${{ inputs.cohort }}-shard-*
+          path: data/backtest/sp500/shards
+          run-id: ${{ inputs.replay_inputs && inputs.resume_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Download saved Sahm indicator
+        if: inputs.cohort == 'sp500_research' && inputs.replay_inputs && !inputs.refresh_macro_for_replay
+        uses: actions/download-artifact@v6
+        with:
+          name: sp500_research-backtest
+          path: ${{ runner.temp }}/research-replay
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Fetch real-time Sahm series from FRED
+        if: inputs.cohort == 'sp500_research' && (!inputs.replay_inputs || inputs.refresh_macro_for_replay)
+        run: |
+          curl --fail --silent --show-error --location --max-time 60 --retry 3 \
+            'https://fred.stlouisfed.org/graph/fredgraph.csv?id=SAHMREALTIME&cosd=2019-11-01' \
+            --output "$RUNNER_TEMP/sahm_realtime.csv"
+      - name: Combine results and coverage
+        env:
+          INDEX: ${{ inputs.cohort }}
+          PILOT: ${{ inputs.sp500_pilot }}
+          THRESHOLD_GRID: ${{ inputs.cohort == 'vgt' && inputs.vgt_threshold_grid }}
+          REPLAY_INPUTS: ${{ inputs.replay_inputs }}
+          REFRESH_MACRO: ${{ inputs.refresh_macro_for_replay }}
+        run: |
+          options=()
+          if [ "$PILOT" = true ]; then options+=(--pilot); fi
+          if [ "$THRESHOLD_GRID" = true ]; then options+=(--threshold-grid); fi
+          if [ "$INDEX" = sp500_research ]; then
+            macro="$RUNNER_TEMP/sahm_realtime.csv"
+            if [ "$REPLAY_INPUTS" = true ] && [ "$REFRESH_MACRO" != true ]; then
+              macro="$RUNNER_TEMP/research-replay/sahm_realtime.csv"
+            fi
+            options+=(--macro-series "$macro")
+          fi
+          mkdir -p data/backtest/sp500/shards
+          if python -m backtest.sp500 --index "$INDEX" combine --universe data/backtest/sp500/universe/universe.csv \
+            --inputs data/backtest/sp500/shards --output data/backtest/sp500/results "${options[@]}" \
+            > "$RUNNER_TEMP/combine.log" 2>&1; then
+            cat "$RUNNER_TEMP/combine.log"
+          else
+            cat "$RUNNER_TEMP/combine.log"
+            detail=$(sed '/^[[:space:]]*$/d' "$RUNNER_TEMP/combine.log" | tail -n 1)
+            printf '::error title=Index report failed::%s\n' "${detail//%/%25}"
+            exit 1
+          fi
+      - name: Publish report summary
+        if: always() && !cancelled() && hashFiles('data/backtest/sp500/results/report.md') != ''
+        run: |
+          if [ -f data/backtest/sp500/universe/fund_holdings.csv ]; then
+            cp data/backtest/sp500/universe/fund_holdings.csv data/backtest/sp500/results/fund_holdings.csv
+          fi
+          cat data/backtest/sp500/results/report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          from pathlib import Path
+
+          text = Path("data/backtest/sp500/results/report.md").read_text()
+          body, _, grid = text.partition("\n## Growth thresholds by market cap\n")
+          body, _, research = body.partition("\n## Sector transfer and economic regimes\n")
+          overview, _, caps = body.partition("\n## VGT returns by market cap\n")
+          sections = [(overview.splitlines()[0].removeprefix("# "), overview)]
+          if research:
+              sections.append(("Sector transfer and economic regimes", research))
+          if caps:
+              sections.append(("VGT returns by market cap", caps))
+          if grid:
+              sections.append(("Growth thresholds by market cap", grid))
+          for title, content in sections:
+              # GitHub truncates annotation text at about 4,000 characters.
+              parts = [""]
+              for line in content.splitlines(keepends=True):
+                  if parts[-1] and len((parts[-1] + line).encode("utf-8")) > 3200:
+                      parts.append("")
+                  parts[-1] += line
+              for number, part in enumerate(parts, 1):
+                  label = f"{title} ({number}/{len(parts)})" if len(parts) > 1 else title
+                  escaped = part.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::notice title={label}::{escaped}")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: ${{ inputs.cohort }}-backtest
+          path: data/backtest/sp500/results/
           if-no-files-found: ignore
   trends:
     if: inputs.cohort == 'trends'
