@@ -156,3 +156,16 @@ The artifact includes `fund_holdings.csv` with filing links, portfolio dates, CU
 `cap_results.csv` compares saved trades below and above $10 billion across the full sample and by signal year. It also includes narrower size bands and a separate row for trades without a verified cap.
 
 Enable `vgt_threshold_grid` to rescan at 1.25×, 1.50×, 1.75× and 2.00× with the same persistence and earnings hold. Set `resume_run` to a full VGT run to reuse its membership snapshot and monthly SEC counts. `threshold_results.csv` compares the four thresholds in each size band and shows annual results for the flat 1.50× rule and a size-based rule. The size-based thresholds are 2.00× under $2B, 1.75× at $2B to under $10B, 1.50× at $10B to under $50B and 1.25× at $50B and up. Both rules use issuers with a prior year-end cap estimate. `threshold_trades.csv` includes each fixed threshold's signals and trade outcomes, and `size_policy_trades.csv` includes the selected policy's trades.
+
+## Automated walk-forward test (Wikipedia + Google Trends)
+
+The **Walk-forward** workflow tests the rule from the Wikipedia pageviews study on new earnings releases: Wikipedia views and Google Trends both up 1.5× or more year over year before the entry close. The frozen protocol is in [research/walk-forward-plan-2026-12-14.md](research/walk-forward-plan-2026-12-14.md) and the settings are in [config/walkforward.yaml](config/walkforward.yaml).
+
+It runs on a schedule once this file is on `main`, and keeps its state on the `walkforward-data` branch (`events.csv`, `report.md`, saved inputs, the Trends RSS log and uploaded Trends files). Each run:
+
+1. Reads the Nasdaq earnings calendar for the next two weeks and registers consumer companies (SEC SIC code and market cap screen, plus the 15 backtest companies). For new companies it looks up brands and products on Wikidata and keeps the most-viewed Wikipedia articles as the measured products and the Trends terms.
+2. Logs Google Trends' "Trending now" RSS feed and any matches with upcoming events (exploratory).
+3. On each entry day, checks Wikipedia pageviews. When the rule fires, it opens a GitHub issue with the exact Trends chart link. Download the CSV and upload it through the issue's link before 3:45 p.m. ET.
+4. After each release, scores the trade against SPY and updates `report.md`.
+
+It needs the `SEC_CONTACT_EMAIL` secret, which the SEC backtest already uses. Run it by hand from **Actions → Walk-forward → Run workflow**, with `dry_run` to try it without opening issues or saving state. Offline, `python -m walkforward.run --ledger <folder> --report` rebuilds the report from a ledger checkout.
