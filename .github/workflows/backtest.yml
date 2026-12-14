@@ -12,6 +12,7 @@ on:
           - expanded
           - youtube
           - trends
+          - monday_calendar
       youtube_replay_run:
         description: Optional earlier YouTube run ID for replaying its saved inputs
         required: false
@@ -26,6 +27,26 @@ permissions:
   actions: read
 
 jobs:
+  monday_calendar:
+    if: inputs.cohort == 'monday_calendar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read Monday and Tuesday earnings calendars
+        run: |
+          python - <<'PY'
+          import json
+          from urllib.request import Request, urlopen
+
+          for day in (14, 15):
+              url = f"https://api.nasdaq.com/api/calendar/earnings?date=2026-12-{day}"
+              request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+              with urlopen(request, timeout=15) as response:
+                  rows = (json.load(response).get("data") or {}).get("rows") or []
+              print(f"::notice title=December {day} Nasdaq calendar::{len(rows)} companies")
+              for row in rows[:6]:
+                  print(f"::notice title=December {day} company::{row['symbol']} | {row['name']} | {row['time']} | {row['marketCap']}")
+          PY
   sec:
     if: inputs.cohort == 'original' || inputs.cohort == 'expanded'
     runs-on: ubuntu-latest
