@@ -47,9 +47,13 @@ def is_consumer(sic: str | int | None, ranges) -> bool:
 # ---------------------------------------------------------------- products
 
 
+LEGAL_SUFFIX = re.compile(r",?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Co\.|Company|Ltd\.?|plc|PLC|N\.V\.|S\.A\.)$")
+
+
 def trends_term(title: str) -> str:
-    """Wikipedia title to a plain search term: drop a trailing disambiguator like '(company)'."""
-    return re.sub(r"\s*\([^)]*\)\s*$", "", title).strip()
+    """Wikipedia title to a plain search term: drop a trailing '(company)' and a legal suffix like ', Inc.'."""
+    term = re.sub(r"\s*\([^)]*\)\s*$", "", title).strip()
+    return LEGAL_SUFFIX.sub("", term).strip() or term
 
 
 def choose_articles(views_by_title: dict[str, int], max_articles: int, min_share: float) -> list[str]:

@@ -46,6 +46,9 @@ class ProductTests(unittest.TestCase):
     def test_terms_drop_disambiguators(self):
         self.assertEqual(rules.trends_term("Hoka (company)"), "Hoka")
         self.assertEqual(rules.trends_term("Olive Garden"), "Olive Garden")
+        self.assertEqual(rules.trends_term("Nike, Inc."), "Nike")
+        self.assertEqual(rules.trends_term("Walt Disney Company"), "Walt Disney")
+        self.assertEqual(rules.trends_term("Company"), "Company")
 
     def test_choose_articles_keeps_top_and_close_runners_up(self):
         views = {"Darden Restaurants": 100, "Olive Garden": 1000, "LongHorn Steakhouse": 300,
@@ -222,12 +225,15 @@ class FakeWikidata:
         q = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
         if q["action"] == "query":
             hits = {"haswbstatement:P5531=0000940944": ["Q1"],
-                    "haswbstatement:P749=Q1 -haswbstatement:P31=Q5": ["Q3"]}.get(q["srsearch"], [])
+                    "haswbstatement:P749=Q1 -haswbstatement:P31=Q5": ["Q3", "Q4"]}.get(q["srsearch"], [])
             return {"query": {"search": [{"title": h} for h in hits]}}
         if q["props"] == "claims":
-            brand = {"mainsnak": {"datavalue": {"value": {"id": "Q2"}}}}
-            return {"entities": {"Q1": {"claims": {"P1716": [brand]}}}}
-        links = {"Q1": "Darden Restaurants", "Q2": "Olive Garden", "Q3": "LongHorn Steakhouse"}
+            link = lambda target, **extra: {"mainsnak": {"datavalue": {"value": {"id": target}}}, **extra}  # noqa: E731
+            entities = {"Q1": {"claims": {"P1716": [link("Q2")]}},
+                        "Q3": {"claims": {"P749": [link("Q1")]}},
+                        "Q4": {"claims": {"P749": [link("Q1", qualifiers={"P582": [{}]})]}}}
+            return {"entities": {i: entities[i] for i in q["ids"].split("|")}}
+        links = {"Q1": "Darden Restaurants", "Q2": "Olive Garden", "Q3": "LongHorn Steakhouse", "Q4": "Red Lobster"}
         return {"entities": {i: {"sitelinks": {"enwiki": {"title": links[i]}}} for i in q["ids"].split("|")}}
 
 

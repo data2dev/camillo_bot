@@ -22,6 +22,18 @@ def _agent():
     return "CamilloBotWalkForward/1.0 (research, ~1 request/s" + (f"; {contact}" if contact else "") + ")"
 
 
+def current_targets(entity: dict, prop: str) -> list[str]:
+    """Item ids a statement points to, skipping deprecated statements and those with an end time (P582)."""
+    targets = []
+    for claim in entity.get("claims", {}).get(prop, []):
+        if claim.get("rank") == "deprecated" or claim.get("qualifiers", {}).get("P582"):
+            continue
+        value = claim.get("mainsnak", {}).get("datavalue", {}).get("value", {})
+        if isinstance(value, dict) and value.get("id"):
+            targets.append(value["id"])
+    return targets
+
+
 class Sources:
     def __init__(self, cache):
         self.cache = cache
@@ -101,12 +113,13 @@ class Sources:
         for company, entity in self._entities(companies, "claims").items():
             related.append(("1 company", company))
             for prop, rel in forward.items():
-                for claim in entity.get("claims", {}).get(prop, []):
-                    value = claim["mainsnak"].get("datavalue", {}).get("value", {})
-                    if isinstance(value, dict) and value.get("id"):
-                        related.append((rel, value["id"]))
+                related += [(rel, q) for q in current_targets(entity, prop)]
             for prop, rel in reverse.items():
-                related += [(rel, q) for q in self._search(f"haswbstatement:{prop}={company} -haswbstatement:P31=Q5")]
+                hits = self._search(f"haswbstatement:{prop}={company} -haswbstatement:P31=Q5")
+                # Keep only items whose link to the company has not ended (no end time, not deprecated).
+                for item, other in self._entities(hits, "claims").items():
+                    if company in current_targets(other, prop):
+                        related.append((rel, item))
         best: dict[str, str] = {}
         for rel, item in related:
             best[item] = min(rel, best.get(item, rel))
