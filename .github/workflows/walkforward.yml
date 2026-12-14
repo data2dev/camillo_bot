@@ -9,8 +9,6 @@ on:
     - cron: '15 19 * * 1-5'   # before the 3:45 p.m. ET deadline
     - cron: '30 21 * * 1-5'   # after the close: record missing files, score finished events
     - cron: '0 23 * * 0'      # Sunday: register the coming two weeks
-  push:  # TEMPORARY smoke test on the feature branch, dry run only
-    branches: [claude/project-thread-hiw8l5]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -31,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.event_name == 'push' }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
     steps:
       - uses: actions/checkout@v6
         with:
