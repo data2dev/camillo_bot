@@ -13,7 +13,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 from urllib.error import HTTPError
 
 from backtest.report import write_csv
@@ -547,6 +547,47 @@ def table_row(label, rows, population):
     )
 
 
+STATS_HEAD = (
+    "| Rule | Trades | Mean return | Median return | Mean vs RSP | Median vs RSP | Worst trade | "
+    "Compounded (equal-weight windows) | Max drawdown |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+)
+
+
+def trade_stats(label, rows):
+    """Per-trade averages plus a compounded equity curve over connected trade windows."""
+    if not rows:
+        return f"| {label} | 0 | — | — | — | — | — | — | — |"
+    windows, end = [], date.min
+    for row in sorted(rows, key=lambda item: (item["entry_date"], item["exit_date"])):
+        if row["entry_date"] >= end:
+            windows.append([])
+        windows[-1].append(row["stock_return"])
+        end = max(end, row["exit_date"])
+    equity = peak = 1.0
+    drawdown = 0.0
+    for window in windows:
+        equity *= 1 + mean(window)
+        peak = max(peak, equity)
+        drawdown = min(drawdown, equity / peak - 1)
+    returns = [row["stock_return"] for row in rows]
+    excess = [row["excess_return"] for row in rows]
+    return (
+        f"| {label} | {len(rows)} | {pct(mean(returns))} | {pct(median(returns))} | {pct(mean(excess), True)} | "
+        f"{pct(median(excess), True)} | {pct(min(returns))} | {pct(equity - 1)} ({len(windows)} windows) | "
+        f"{pct(drawdown)} |"
+    )
+
+
+def stats_section(title, entries):
+    return [
+        "", f"### Trade statistics: {title}", "",
+        "Compounded return puts 100% in each connected window of overlapping trades, split equally, with no costs. "
+        "Max drawdown is measured on that compounded curve at each window close.", "",
+        *STATS_HEAD, *(trade_stats(label, rows) for label, rows in entries),
+    ]
+
+
 TABLE_HEAD = (
     "| Rule | Won and beat RSP | Mean return | Mean vs RSP | p (wins) | p (vs RSP) | Verdict |",
     "|---|---:|---:|---:|---:|---:|---|",
@@ -580,7 +621,8 @@ def in_sample(reference, hits_dir, events, volume, output):
     archived = [
         {"win": int(row["win"]), "stock_return": float(row["stock_return"]),
          "excess_return": float(row["excess_return"]), "cik": row["cik"],
-         "filing_date": date.fromisoformat(row["filing_date"])}
+         "filing_date": date.fromisoformat(row["filing_date"]),
+         "entry_date": date.fromisoformat(row["entry_date"]), "exit_date": date.fromisoformat(row["exit_date"])}
         for row in reference_trades
     ]
     signal_keys = {(row["cik"], row["filing_date"]) for row in archived}
@@ -696,6 +738,11 @@ def in_sample(reference, hits_dir, events, volume, output):
         *TABLE_HEAD,
         *(table_row(name, own_scored.get(name, []), population) for name in OWN_TESTS),
     ]
+    lines += stats_section("April 2024 to July 2026", [
+        ("Archived 43 signal trades", archived),
+        ("Own filings, all forms", own_scored.get("Own filings, all forms", [])),
+        ("No-signal pool (every report)", population),
+    ])
     lines += ["", "Unscored signals by status:", ""]
     for name, trades in tests.items():
         status = Counter(trade["status"] for trade in dedupe(trades))
@@ -733,7 +780,8 @@ def out_of_sample(oos_dir, events, output, hits_dir=None):
             skipped["exit_in_discovery_window"] += 1
             continue
         trades.append({
-            "ticker": row["ticker"], "signal_date": signal, "entry_date": row["entry_date"],
+            "ticker": row["ticker"], "signal_date": signal, "entry_date": date.fromisoformat(row["entry_date"]),
+            "exit_date": date.fromisoformat(row["exit_date"]),
             "win": int(row["win"]), "stock_return": float(row["stock_return"]),
             "excess_return": float(row["excess_return"]),
         })
@@ -777,6 +825,11 @@ def out_of_sample(oos_dir, events, output, hits_dir=None):
         *TABLE_HEAD,
         *(table_row(name, own_scored.get(name, []), population) for name in OWN_TESTS),
     ]
+    lines += stats_section("2020 to 2023 signals", [
+        ("Frozen VGT rule", trades),
+        ("Own filings, all forms", own_scored.get("Own filings, all forms", [])),
+        ("No-signal pool (every report)", population),
+    ])
     return lines, {name: (summary(own_scored.get(name, [])), base,
                           permutation(own_scored.get(name, []), population)[0]) for name in OWN_TESTS}
 

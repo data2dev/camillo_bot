@@ -126,6 +126,18 @@ class UniverseTests(unittest.TestCase):
         self.assertEqual(trades[0]["status"], "scored")
 
 
+class TradeStatsTests(unittest.TestCase):
+    def test_overlapping_trades_share_a_window(self):
+        rows = [
+            {"entry_date": date(2024, 1, 1), "exit_date": date(2024, 1, 3), "stock_return": 0.10, "excess_return": 0.1},
+            {"entry_date": date(2024, 1, 2), "exit_date": date(2024, 1, 4), "stock_return": -0.10, "excess_return": -0.1},
+            {"entry_date": date(2024, 2, 1), "exit_date": date(2024, 2, 3), "stock_return": -0.20, "excess_return": -0.2},
+        ]
+        line = et.trade_stats("x", rows)
+        self.assertIn("-20.00% (2 windows)", line)
+        self.assertIn("| -20.00% |", line)
+
+
 class VolumeTests(unittest.TestCase):
     def test_parse_master_counts_matching_forms(self):
         text = "\n".join([
