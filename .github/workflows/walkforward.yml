@@ -76,6 +76,16 @@ jobs:
               print(f"::notice title={row['id']}::{text}")
           PY
           fi
+          if [ -f ledger/edgar/alerts.csv ]; then
+            python - <<'PY'
+          import csv
+          for row in csv.DictReader(open("ledger/edgar/alerts.csv", encoding="utf-8")):
+              keep = ("term", "signal_date", "current", "prior", "sustained_ratio", "report_date", "entry_date",
+                      "excess_return", "status")
+              text = " | ".join(f"{k}={row[k]}" for k in keep if row[k]).replace("%", "%25")
+              print(f"::notice title=EDGAR {row['ticker']} {row['signal_date']}::{text}")
+          PY
+          fi
       - name: Save the ledger
         if: always() && env.DRY_RUN != 'true'
         run: |
