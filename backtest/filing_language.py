@@ -747,7 +747,8 @@ def write_rows(path: Path, rows):
     if not rows:
         return
     with path.open("w", newline="") as file:
-        writer = csv.DictWriter(file, list(rows[0]))
+        fields = list(dict.fromkeys(key for row in rows for key in row))
+        writer = csv.DictWriter(file, fields)
         writer.writeheader()
         writer.writerows(rows)
 
