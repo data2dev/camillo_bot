@@ -160,7 +160,7 @@ jobs:
   wikipedia:
     if: inputs.cohort == 'wikipedia'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -175,6 +175,7 @@ jobs:
       - name: Collect pageviews, earnings and prices, then score
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          WIKIMEDIA_CONTACT: ${{ secrets.WIKIMEDIA_CONTACT }}
         run: python -m backtest.wikipedia collect --out data/backtest/wikipedia
       - name: Publish report
         if: always() && !cancelled()

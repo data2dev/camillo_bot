@@ -232,7 +232,20 @@ def score(directory: Path):
 
 def _client(cache, agent):
     from utils.http import JsonClient
-    return JsonClient(cache, agent, interval=0.1)
+    # Wikimedia throttles unidentified clients hard; stay at about one request per second.
+    return JsonClient(cache, agent, interval=1.0)
+
+
+def patient_get(client, url, rounds=6):
+    """JsonClient already retries four times; keep waiting out Wikimedia 429s beyond that."""
+    import time as clock
+    for attempt in range(rounds):
+        try:
+            return client.get(url)
+        except HTTPError as error:
+            if error.code != 429 or attempt == rounds - 1:
+                raise
+            clock.sleep(90)
 
 
 def resolve_article(wiki, seeds):
@@ -241,7 +254,7 @@ def resolve_article(wiki, seeds):
                   "prop": "redirects", "rdnamespace": 0, "rdlimit": "max"}
         page, redirects = None, []
         while True:
-            payload = wiki.get("https://en.wikipedia.org/w/api.php?" + urlencode(params))
+            payload = patient_get(wiki, "https://en.wikipedia.org/w/api.php?" + urlencode(params))
             pages = payload["query"]["pages"]
             if pages[0].get("missing") or pages[0].get("invalid"):
                 break
@@ -259,7 +272,7 @@ def daily_views(views_client, title, start, end):
     url = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
            f"{quote(title.replace(' ', '_'), safe='')}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00")
     try:
-        items = views_client.get(url)["items"]
+        items = patient_get(views_client, url)["items"]
     except HTTPError as error:
         if error.code == 404:  # no recorded views for this title in the range
             return {}
@@ -272,7 +285,9 @@ def collect(out: Path, cache: Path, today: date):
     from collectors.sec import SUBMISSIONS
 
     out.mkdir(parents=True, exist_ok=True)
-    agent = "pageviews-earnings-backtest/0.1 (research; python-urllib)"
+    contact = os.environ.get("WIKIMEDIA_CONTACT", "").strip()
+    agent = ("PageviewsEarningsBacktest/0.2 (one-off research backtest, ~1 request/s"
+             + (f"; {contact}" if contact else "") + ") Python-urllib")
     wiki = _client(cache / "wikipedia", agent)
     views_client = _client(cache / "pageviews", agent)
     edgar = _client(cache / "sec", f"Camillo Bot Research {os.environ['SEC_CONTACT_EMAIL']}")
@@ -284,6 +299,7 @@ def collect(out: Path, cache: Path, today: date):
         for seeds in articles:
             seed, page, redirects = resolve_article(wiki, seeds)
             titles = [page, *redirects]
+            print(f"{ticker}: {page} + {len(redirects)} redirects", flush=True)
             article_rows.append((ticker, seed, page, len(redirects), "|".join(redirects)))
             for title in titles:
                 for day, count in daily_views(views_client, title, VIEWS_START, views_end).items():
