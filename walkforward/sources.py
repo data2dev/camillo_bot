@@ -68,25 +68,41 @@ class Sources:
 
     # ------------------------------------------------------------ Wikidata products
 
-    def product_candidates(self, cik: str, ticker: str, limit: int) -> list[tuple[str, str]]:
-        """(relation, enwiki title) for the company and its brands, products and subsidiaries."""
+    def _sparql(self, query: str):
+        url = f"{WIKIDATA}?{urlencode({'query': query, 'format': 'json'})}"
+        return self.wikidata.get(url, max_age=86400)["results"]["bindings"]
+
+    def company_items(self, cik: str, ticker: str) -> list[str]:
+        """Wikidata items for the issuer, matched by SEC CIK or by NYSE/Nasdaq ticker."""
         query = f"""
-SELECT DISTINCT ?rel ?title WHERE {{
+SELECT DISTINCT ?company WHERE {{
   {{ VALUES ?cik {{ "{int(cik):010d}" "{int(cik)}" }} ?company wdt:P5531 ?cik . }}
   UNION {{ VALUES ?ex {{ {' '.join(EXCHANGES)} }} ?company p:P414 ?st . ?st ps:P414 ?ex ; pq:P249 "{ticker}" . }}
-  {{ BIND(?company AS ?item) BIND("1 company" AS ?rel) }}
+}}"""
+        return sorted({b["company"]["value"].rsplit("/", 1)[-1] for b in self._sparql(query)})
+
+    def product_candidates(self, cik: str, ticker: str, limit: int) -> list[tuple[str, str]]:
+        """(relation, enwiki title) for the company and its brands, subsidiaries and products."""
+        companies = self.company_items(cik, ticker)
+        if not companies:
+            return []
+        values = " ".join(f"wd:{q}" for q in companies)
+        query = f"""
+SELECT DISTINCT ?rel ?title WHERE {{
+  VALUES ?company {{ {values} }}
+  {{ ?company wdt:P31 ?type . BIND(?company AS ?item) BIND("1 company" AS ?rel) }}
   UNION {{ ?company wdt:P1716 ?item . BIND("2 brand" AS ?rel) }}
   UNION {{ ?company wdt:P355 ?item . BIND("3 subsidiary" AS ?rel) }}
   UNION {{ ?item wdt:P749 ?company . BIND("3 subsidiary" AS ?rel) }}
   UNION {{ ?item wdt:P127 ?company . BIND("4 owned" AS ?rel) }}
   UNION {{ ?company wdt:P1056 ?item . BIND("5 product" AS ?rel) }}
   UNION {{ ?item wdt:P176 ?company . BIND("6 manufactured" AS ?rel) }}
+  FILTER(BOUND(?item))
   FILTER NOT EXISTS {{ ?item wdt:P31 wd:Q5 }}
   ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title .
 }} LIMIT 500"""
-        rows = self.wikidata.get(f"{WIKIDATA}?{urlencode({'query': query, 'format': 'json'})}", max_age=86400)
         seen, result = set(), []
-        for binding in sorted(rows["results"]["bindings"], key=lambda b: (b["rel"]["value"], b["title"]["value"])):
+        for binding in sorted(self._sparql(query), key=lambda b: (b["rel"]["value"], b["title"]["value"])):
             title = binding["title"]["value"]
             if title in seen or title.startswith("List of"):
                 continue

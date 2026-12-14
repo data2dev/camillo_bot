@@ -135,7 +135,7 @@ def register(ledger, sources, config, now):
                 except Exception as error:  # keep going; the event is recorded with the reason
                     row.update(status="no_articles", note=f"product lookup failed: {error}"[:300])
             ledger.rows[row["id"]] = row
-            LOG.info("registered %s (%s) %s", row["id"], row["cohort"], row["status"])
+            LOG.info("registered %s (%s) %s: %s", row["id"], row["cohort"], row["status"], row["product_source"])
 
 
 def screen(item, ticker, day, sources, universe, core):
