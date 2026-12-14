@@ -1,0 +1,103 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Nike, Inc."
+  ],
+  [
+   "subsidiary",
+   "Converse (brand)"
+  ],
+  [
+   "subsidiary",
+   "Hurley International"
+  ],
+  [
+   "subsidiary",
+   "Nike Vision"
+  ],
+  [
+   "owned",
+   "Just Do It"
+  ],
+  [
+   "owned",
+   "Nike Skateboarding"
+  ],
+  [
+   "owned",
+   "NikeID"
+  ],
+  [
+   "owned",
+   "Swoosh"
+  ],
+  [
+   "product",
+   "Clothing"
+  ],
+  [
+   "product",
+   "Footwear"
+  ],
+  [
+   "product",
+   "Sports equipment"
+  ],
+  [
+   "manufactured",
+   "Air Zoom Vomero"
+  ],
+  [
+   "manufactured",
+   "Nike Air Yeezy"
+  ],
+  [
+   "manufactured",
+   "Nike Dunk"
+  ],
+  [
+   "manufactured",
+   "Nike Flywire"
+  ],
+  [
+   "manufactured",
+   "Nike Ordem"
+  ],
+  [
+   "manufactured",
+   "Nike+ FuelBand"
+  ],
+  [
+   "manufactured",
+   "Nike+iPod"
+  ]
+ ],
+ "views_ranking": {
+  "Nike, Inc.": 855376,
+  "Converse (brand)": 172049,
+  "Hurley International": 31554,
+  "Nike Vision": 1233,
+  "Just Do It": 71545,
+  "Nike Skateboarding": 12752,
+  "NikeID": 6523,
+  "Swoosh": 144820,
+  "Clothing": 209335,
+  "Footwear": 52576,
+  "Sports equipment": 36998,
+  "Air Zoom Vomero": 40,
+  "Nike Air Yeezy": 19780,
+  "Nike Dunk": 22295,
+  "Nike Flywire": 3825,
+  "Nike Ordem": 2380,
+  "Nike+ FuelBand": 11665,
+  "Nike+iPod": 13099
+ },
+ "window": [
+  "2025-12-14",
+  "2026-12-13"
+ ],
+ "chosen": [
+  "Nike, Inc."
+ ]
+}

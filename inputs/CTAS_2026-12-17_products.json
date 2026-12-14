@@ -1,0 +1,23 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Cintas"
+  ],
+  [
+   "owned",
+   "Van Dyne Crotty"
+  ]
+ ],
+ "views_ranking": {
+  "Cintas": 60925,
+  "Van Dyne Crotty": 1191
+ },
+ "window": [
+  "2025-12-14",
+  "2026-12-13"
+ ],
+ "chosen": [
+  "Cintas"
+ ]
+}

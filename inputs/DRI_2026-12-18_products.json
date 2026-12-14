@@ -1,0 +1,39 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Darden Restaurants"
+  ],
+  [
+   "subsidiary",
+   "Olive Garden"
+  ],
+  [
+   "subsidiary",
+   "Yard House"
+  ],
+  [
+   "owned",
+   "Cheddar's Scratch Kitchen"
+  ],
+  [
+   "owned",
+   "The Capital Grille"
+  ]
+ ],
+ "views_ranking": {
+  "Darden Restaurants": 154398,
+  "Olive Garden": 165181,
+  "Yard House": 31656,
+  "Cheddar's Scratch Kitchen": 30626,
+  "The Capital Grille": 31311
+ },
+ "window": [
+  "2025-12-14",
+  "2026-12-13"
+ ],
+ "chosen": [
+  "Olive Garden",
+  "Darden Restaurants"
+ ]
+}

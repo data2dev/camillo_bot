@@ -1,0 +1,140 @@
+{
+ "candidates": [
+  [
+   "company",
+   "General Mills"
+  ],
+  [
+   "subsidiary",
+   "Betty Crocker Kitchens"
+  ],
+  [
+   "subsidiary",
+   "Cereal Partners Worldwide"
+  ],
+  [
+   "subsidiary",
+   "H\u00e4agen-Dazs"
+  ],
+  [
+   "owned",
+   "Annie's Homegrown"
+  ],
+  [
+   "owned",
+   "Betty Crocker"
+  ],
+  [
+   "owned",
+   "Bisquick"
+  ],
+  [
+   "owned",
+   "Cheerios"
+  ],
+  [
+   "owned",
+   "Chex"
+  ],
+  [
+   "owned",
+   "Cinnamon Toast Crunch"
+  ],
+  [
+   "owned",
+   "Cocoa Puffs"
+  ],
+  [
+   "owned",
+   "Colombo Yogurt"
+  ],
+  [
+   "owned",
+   "Fiber One"
+  ],
+  [
+   "owned",
+   "French Toast Crunch"
+  ],
+  [
+   "owned",
+   "Jus-Rol"
+  ],
+  [
+   "owned",
+   "Kix (cereal)"
+  ],
+  [
+   "owned",
+   "Lucky Charms"
+  ],
+  [
+   "owned",
+   "Nature Valley"
+  ],
+  [
+   "owned",
+   "Old El Paso"
+  ],
+  [
+   "owned",
+   "Pillsbury (brand)"
+  ],
+  [
+   "owned",
+   "Squeezit"
+  ],
+  [
+   "owned",
+   "Toaster Strudel"
+  ],
+  [
+   "owned",
+   "Totino's"
+  ],
+  [
+   "owned",
+   "Trix (cereal)"
+  ],
+  [
+   "owned",
+   "Wanchai Ferry (brand)"
+  ]
+ ],
+ "views_ranking": {
+  "General Mills": 214395,
+  "Betty Crocker Kitchens": 1435,
+  "Cereal Partners Worldwide": 25719,
+  "H\u00e4agen-Dazs": 339108,
+  "Annie's Homegrown": 23892,
+  "Betty Crocker": 151394,
+  "Bisquick": 20061,
+  "Cheerios": 71568,
+  "Chex": 25539,
+  "Cinnamon Toast Crunch": 50289,
+  "Cocoa Puffs": 38755,
+  "Colombo Yogurt": 3825,
+  "Fiber One": 7945,
+  "French Toast Crunch": 17890,
+  "Jus-Rol": 2579,
+  "Kix (cereal)": 26547,
+  "Lucky Charms": 90764,
+  "Nature Valley": 14829,
+  "Old El Paso": 30128,
+  "Pillsbury (brand)": 57283,
+  "Squeezit": 13890,
+  "Toaster Strudel": 33870,
+  "Totino's": 27730,
+  "Trix (cereal)": 46431,
+  "Wanchai Ferry (brand)": 15006
+ },
+ "window": [
+  "2025-12-14",
+  "2026-12-13"
+ ],
+ "chosen": [
+  "H\u00e4agen-Dazs",
+  "General Mills",
+  "Betty Crocker"
+ ]
+}
