@@ -1,0 +1,212 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from backtest.wikipedia import window_features
+from walkforward import rules, run
+
+HOLIDAYS = {date(2026, 12, 25)}
+
+
+def weekly_csv(start: date, values: list[float], header="Week") -> str:
+    lines = ["Category: All categories", "", f"{header},Hoka: (United States),UGG: (United States)"]
+    for i, value in enumerate(values):
+        lines.append(f"{start + timedelta(weeks=i)},{value},{'<1' if i % 2 else 1}")
+    return "\n".join(lines) + "\n"
+
+
+class CalendarTests(unittest.TestCase):
+    def test_previous_session_skips_weekends_and_holidays(self):
+        self.assertEqual(rules.previous_session(date(2026, 12, 28), HOLIDAYS), date(2026, 12, 24))
+        self.assertEqual(rules.previous_session(date(2026, 12, 17), HOLIDAYS), date(2026, 12, 16))
+
+    def test_sessions_between_counts_sessions_after_start(self):
+        self.assertEqual(rules.sessions_between(date(2026, 12, 11), date(2026, 12, 15), HOLIDAYS), 2)
+        self.assertEqual(rules.sessions_between(date(2026, 12, 15), date(2026, 12, 15), HOLIDAYS), 0)
+
+    def test_market_cap_and_sic(self):
+        self.assertEqual(rules.parse_market_cap("$1,234,567"), 1234567.0)
+        self.assertIsNone(rules.parse_market_cap("N/A"))
+        ranges = [[5200, 5999], [2300, 2399]]
+        self.assertTrue(rules.is_consumer("5812", ranges))
+        self.assertFalse(rules.is_consumer("7372", ranges))
+        self.assertFalse(rules.is_consumer("", ranges))
+
+    def test_frozen_config_loads_with_core_terms(self):
+        config = run.load_config()
+        self.assertEqual(config["core"]["DECK"]["terms"], ["Hoka", "UGG"])
+        self.assertEqual(config["rule"]["wiki_min_yoy"], 1.5)
+        self.assertIn(date(2027, 11, 25), config["holidays"])
+
+
+class ProductTests(unittest.TestCase):
+    def test_terms_drop_disambiguators(self):
+        self.assertEqual(rules.trends_term("Hoka (company)"), "Hoka")
+        self.assertEqual(rules.trends_term("Olive Garden"), "Olive Garden")
+
+    def test_choose_articles_keeps_top_and_close_runners_up(self):
+        views = {"Darden Restaurants": 100, "Olive Garden": 1000, "LongHorn Steakhouse": 300,
+                 "The Capital Grille": 200, "Bahama Breeze": 0}
+        self.assertEqual(rules.choose_articles(views, 3, 0.25), ["Olive Garden", "LongHorn Steakhouse"])
+        self.assertEqual(rules.choose_articles(views, 1, 0.25), ["Olive Garden"])
+        self.assertEqual(rules.choose_articles({"A": 0}, 3, 0.25), [])
+
+
+class RuleTests(unittest.TestCase):
+    def test_wiki_yoy_matches_backtest_variant_4(self):
+        last = date(2026, 12, 15)
+        views = {last - timedelta(days=k): 100 + k for k in range(500)}
+        current, prior, ratio = rules.wiki_yoy(views, last)
+        features = window_features(views, last)
+        self.assertAlmostEqual(current, features["yoy_mean28"])
+        self.assertAlmostEqual(prior, features["yoy_prior28"])
+        self.assertAlmostEqual(ratio, features["yoy_ratio"])
+
+    def test_trends_range_matches_manual_check(self):
+        # DECK_2023-05-25: entry 2023-05-24, range 2022-04-19 to 2023-05-23 in the registered table.
+        self.assertEqual(rules.trends_range(date(2023, 5, 24), 400), (date(2022, 4, 19), date(2023, 5, 23)))
+        url = rules.trends_url(["Hoka", "UGG"], date(2022, 4, 19), date(2023, 5, 23))
+        self.assertEqual(url, "https://trends.google.com/trends/explore?date=2022-04-19%202023-05-23&geo=US&q=Hoka,UGG")
+
+    def test_trends_yoy_sums_terms_and_skips_partial_week(self):
+        start = date(2025, 11, 9)  # a Sunday
+        values = [10.0] * 52 + [30.0] * 5  # weeks 52..56 are the recent ones
+        text = weekly_csv(start, values)
+        series = rules.parse_trends_csv(text)
+        last_full = start + timedelta(weeks=55)
+        range_end = last_full + timedelta(days=6)  # week 56 is partial at this range end
+        current, prior, ratio, last_week = rules.trends_yoy(series, range_end)
+        self.assertEqual(last_week, last_full)
+        # Recent weeks 52..55 hold 30 plus the second column (1 or 0), prior weeks 0..3 hold 10 plus 1 or 0.
+        self.assertAlmostEqual(current, 30.5)
+        self.assertAlmostEqual(prior, 10.5)
+        self.assertAlmostEqual(ratio, 30.5 / 10.5)
+
+    def test_trends_parser_accepts_time_header_and_rejects_daily(self):
+        start = date(2025, 11, 9)
+        series = rules.parse_trends_csv(weekly_csv(start, [5.0] * 57, header="Time"))
+        self.assertEqual(len(series), 57)
+        daily = {start + timedelta(days=k): 1.0 for k in range(400)}
+        with self.assertRaises(ValueError):
+            rules.trends_yoy(daily, start + timedelta(days=399))
+        with self.assertRaises(ValueError):
+            rules.parse_trends_csv("nothing,here\n")
+
+
+RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>
+<item><title>olive garden menu</title><ht:approx_traffic>20000+</ht:approx_traffic>
+<pubDate>Mon, 14 Dec 2026 10:00:00 -0800</pubDate>
+<ht:news_item><ht:news_item_title>Olive Garden adds a new pasta</ht:news_item_title></ht:news_item></item>
+<item><title>gardening tips</title><ht:approx_traffic>5000+</ht:approx_traffic></item>
+</channel></rss>"""
+
+
+class RssTests(unittest.TestCase):
+    def test_parse_and_match_whole_words(self):
+        items = rules.parse_rss(RSS)
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["approx_traffic"], "20000+")
+        self.assertEqual(rules.rss_matches(items[0], ["Olive Garden", "Garden"]), ["Olive Garden", "Garden"])
+        self.assertEqual(rules.rss_matches(items[1], ["Garden"]), [])
+
+
+class FakeSources:
+    def __init__(self, views):
+        self._views = views
+
+    def views(self, titles, start, end):
+        return {d: v for d, v in self._views.items() if start <= d <= end}
+
+
+class FakeIssues:
+    repo = "owner/repo"
+
+    def __init__(self):
+        self.opened, self.comments = [], []
+
+    def open(self, title, body):
+        self.opened.append((title, body))
+        return str(len(self.opened))
+
+    def comment(self, number, body, close=False):
+        self.comments.append((number, body, close))
+
+
+class DecideTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        for key, value in (("user.email", "t@example.com"), ("user.name", "t")):
+            subprocess.run(["git", "-C", str(self.root), "config", key, value], check=True)
+        self.config = run.load_config()
+        self.ledger = run.Ledger(self.root)
+        row = dict.fromkeys(run.FIELDS, "")
+        row.update(id="DECK_2026-12-17", ticker="DECK", company="Deckers", cohort="core",
+                   earnings_date="2026-12-17", entry="2026-12-16", status="registered",
+                   registered_at="2026-12-10T12:00:00+00:00", terms="Hoka|UGG", product_source="core list",
+                   articles=json.dumps([{"title": "Hoka (company)", "redirects": []}]))
+        self.ledger.rows[row["id"]] = row
+        self.row = row
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def views(self, recent, prior):
+        last = date(2026, 12, 15)
+        data = {}
+        for k in range(500):
+            day = last - timedelta(days=k)
+            data[day] = recent if k < 28 else prior
+        return data
+
+    def commit_trends(self, values, when):
+        folder = self.root / "trends" / self.row["id"]
+        folder.mkdir(parents=True, exist_ok=True)
+        start, end = rules.trends_range(date(2026, 12, 16), 400)
+        first_sunday = start + timedelta(days=(6 - start.weekday()) % 7)
+        (folder / "multiTimeline.csv").write_text(weekly_csv(first_sunday, values), encoding="utf-8")
+        env = {"GIT_COMMITTER_DATE": when, "GIT_AUTHOR_DATE": when, "PATH": "/usr/bin:/bin"}
+        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "trends"], check=True, env=env)
+
+    def at(self, text):
+        return datetime.fromisoformat(text).astimezone(timezone.utc)
+
+    def test_wikipedia_below_rule_needs_no_trends(self):
+        issues = FakeIssues()
+        run.decide(self.ledger, FakeSources(self.views(120, 100)), issues, self.config,
+                   self.at("2026-12-16T09:00:00-05:00"))
+        self.assertEqual(self.row["decision"], "no_trade_wiki")
+        self.assertEqual(issues.opened, [])
+
+    def test_signal_opens_issue_then_trades_on_timely_trends_file(self):
+        issues = FakeIssues()
+        sources = FakeSources(self.views(200, 100))
+        run.decide(self.ledger, sources, issues, self.config, self.at("2026-12-16T09:00:00-05:00"))
+        self.assertEqual(self.row["status"], "registered")
+        self.assertEqual(len(issues.opened), 1)
+        self.assertIn("q=Hoka,UGG", issues.opened[0][1])
+        self.commit_trends([10.0] * 53 + [30.0] * 4 + [5.0], "2026-12-16T12:00:00-05:00")
+        run.decide(self.ledger, sources, issues, self.config, self.at("2026-12-16T13:00:00-05:00"))
+        self.assertEqual(self.row["decision"], "trade", self.row["note"])
+        self.assertTrue(issues.comments[-1][2])
+
+    def test_late_trends_file_counts_as_missing(self):
+        issues = FakeIssues()
+        sources = FakeSources(self.views(200, 100))
+        self.commit_trends([10.0] * 53 + [30.0] * 4 + [5.0], "2026-12-16T16:30:00-05:00")
+        run.decide(self.ledger, sources, issues, self.config, self.at("2026-12-16T17:00:00-05:00"))
+        self.assertEqual(self.row["decision"], "trends_missing")
+
+    def test_report_runs_on_empty_and_decided_ledgers(self):
+        now = self.at("2026-12-20T12:00:00-05:00")
+        self.assertIn("Inconclusive", run.report(self.ledger, self.config, now))
+
+
+if __name__ == "__main__":
+    unittest.main()

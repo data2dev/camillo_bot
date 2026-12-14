@@ -1,0 +1,100 @@
+name: Walk-forward
+
+# Live walk-forward test of the frozen Wikipedia + Google Trends rule.
+# Protocol: research/walk-forward-plan-2026-12-14.md. State: the walkforward-data branch.
+on:
+  schedule:
+    - cron: '30 12 * * 1-5'   # morning: final Wikipedia check for today's entries, open Trends issues
+    - cron: '30 16 * * 1-5'   # midday: pick up uploaded Trends files
+    - cron: '15 19 * * 1-5'   # before the 3:45 p.m. ET deadline
+    - cron: '30 21 * * 1-5'   # after the close: record missing files, score finished events
+    - cron: '0 23 * * 0'      # Sunday: register the coming two weeks
+  push:  # TEMPORARY smoke test on the feature branch, dry run only
+    branches: [claude/project-thread-hiw8l5]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Run without opening issues or saving the ledger
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: walkforward
+  cancel-in-progress: false
+
+jobs:
+  walkforward:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run offline tests
+        run: python -m unittest tests.test_walkforward -v
+      - name: Check out the ledger branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$remote" walkforward-data >/dev/null; then
+            git clone --quiet --branch walkforward-data --single-branch "$remote" ledger
+          else
+            git init --quiet -b walkforward-data ledger
+            git -C ledger remote add origin "$remote"
+          fi
+          git -C ledger config user.name "github-actions[bot]"
+          git -C ledger config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Run walk-forward pass
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          WIKIMEDIA_CONTACT: ${{ secrets.SEC_CONTACT_EMAIL }}
+          WALKFORWARD_ISSUE_TOKEN: ${{ env.DRY_RUN != 'true' && secrets.GITHUB_TOKEN || '' }}
+        run: python -m walkforward.run --ledger ledger
+      - name: Add report to run summary
+        if: always()
+        run: |
+          if [ -f ledger/report.md ]; then cat ledger/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f ledger/events.csv ]; then
+            python - <<'PY'
+          import csv
+          rows = list(csv.DictReader(open("ledger/events.csv", encoding="utf-8")))
+          for row in rows:
+              keep = ("id", "cohort", "status", "decision", "terms", "product_source", "preview_ratio",
+                      "wiki_ratio", "trends_ratio", "excess", "note")
+              text = " | ".join(f"{k}={row[k]}" for k in keep if row[k]).replace("%", "%25")
+              print(f"::notice title={row['id']}::{text}")
+          PY
+          fi
+      - name: Save the ledger
+        if: always() && env.DRY_RUN != 'true'
+        run: |
+          cd ledger
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit --quiet -m "Walk-forward pass $(date -u +%Y-%m-%dT%H:%MZ)"
+          for attempt in 1 2 3 4; do
+            git push --quiet origin walkforward-data && exit 0
+            sleep $((attempt * 5))
+            git pull --quiet --rebase origin walkforward-data || true
+          done
+          exit 1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: walkforward-ledger
+          path: |
+            ledger
+            !ledger/.git
+          if-no-files-found: ignore

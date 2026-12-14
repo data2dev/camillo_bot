@@ -67,3 +67,16 @@ python -m backtest.trends score trends-events.csv gta6.csv roofing.csv > scored.
 ```
 
 The score uses the previous completed calendar month as of the entry close. It compares `GTA 6` with its preceding three months and `roof repair` with the same month one year earlier. It reports results relative to SPY over the same dates, with entry at the close preceding the filing date. It uses the SEC acceptance time as a proxy for the first reaction session and excludes filings with a different report date or an intraday acceptance. Downloaded Trends exports give retrospective interest scores from a single snapshot. The study measures earnings-window stock performance and leaves the relationship with segment sales open.
+
+## Automated walk-forward test (Wikipedia + Google Trends)
+
+The **Walk-forward** workflow tests the rule from the Wikipedia pageviews study on new earnings releases: Wikipedia views and Google Trends both up 1.5× or more year over year before the entry close. The frozen protocol is in [research/walk-forward-plan-2026-12-14.md](research/walk-forward-plan-2026-12-14.md) and the settings are in [config/walkforward.yaml](config/walkforward.yaml).
+
+It runs on a schedule once this file is on `main`, and keeps its state on the `walkforward-data` branch (`events.csv`, `report.md`, saved inputs, the Trends RSS log and uploaded Trends files). Each run:
+
+1. Reads the Nasdaq earnings calendar for the next two weeks and registers consumer companies (SEC SIC code and market cap screen, plus the 15 backtest companies). For new companies it looks up brands and products on Wikidata and keeps the most-viewed Wikipedia articles as the measured products and the Trends terms.
+2. Logs Google Trends' "Trending now" RSS feed and any matches with upcoming events (exploratory).
+3. On each entry day, checks Wikipedia pageviews. When the rule fires, it opens a GitHub issue with the exact Trends chart link. Download the CSV and upload it through the issue's link before 3:45 p.m. ET.
+4. After each release, scores the trade against SPY and updates `report.md`.
+
+It needs the `SEC_CONTACT_EMAIL` secret, which the SEC backtest already uses. Run it by hand from **Actions → Walk-forward → Run workflow**, with `dry_run` to try it without opening issues or saving state. Offline, `python -m walkforward.run --ledger <folder> --report` rebuilds the report from a ledger checkout.

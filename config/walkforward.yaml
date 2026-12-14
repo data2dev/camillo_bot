@@ -1,0 +1,72 @@
+# Frozen settings for the automated walk-forward test.
+# The protocol is in research/walk-forward-plan-2026-12-14.md. Changing anything here after
+# the first live event is registered changes the test; record such a change in the plan file.
+
+rule:
+  wiki_min_yoy: 1.5          # 28-day mean views >= 1.5x the same 28 days a year earlier
+  trends_min_yoy: 1.5        # last 4 complete weeks >= 1.5x the 4 weeks 52 weeks earlier
+  trends_range_days: 400     # Trends Explore range, ending the day before the entry close
+  min_trades_for_verdict: 20
+
+timing:
+  decision_deadline_et: "15:45"   # Trends file and pageviews must be in before this on entry day
+  registration_lead_sessions: 2   # an event must be registered at least this many sessions before entry
+  calendar_lookahead_days: 14
+
+universe:
+  min_market_cap: 500_000_000
+  max_market_cap: 100_000_000_000
+  # SEC SIC code ranges counted as consumer-facing (inclusive).
+  consumer_sic:
+    - [2000, 2099]   # food and beverages
+    - [2300, 2399]   # apparel
+    - [2840, 2844]   # soaps, cleaners, cosmetics
+    - [3021, 3021]   # rubber and plastic footwear
+    - [3140, 3149]   # footwear
+    - [3630, 3639]   # household appliances
+    - [3651, 3651]   # household audio and video
+    - [3910, 3999]   # jewelry, toys, games, sporting goods, misc consumer manufacturing
+    - [5200, 5999]   # retail, restaurants, e-commerce
+    - [7000, 7099]   # hotels and lodging
+    - [7200, 7299]   # personal services
+    - [7900, 7999]   # amusement and recreation
+
+products:
+  max_candidates: 25         # Wikidata items checked per company
+  max_articles: 3            # articles measured per company
+  min_share_of_top: 0.25     # an extra article needs at least this share of the top article's views
+  ranking_days: 365          # views used to rank candidates, ending the day before registration
+
+# The 15 companies from the Wikipedia pageviews backtest keep their hand-picked articles and the
+# Trends terms used in the manual check, so they replicate the backtested rule exactly.
+core:
+  CROX: {articles: [[Crocs]], terms: [Crocs]}
+  DECK: {articles: [[Hoka (company), Hoka One One], [UGG (brand), Ugg (brand)]], terms: [Hoka, UGG]}
+  ELF: {articles: [[E.l.f. Cosmetics, E.l.f. Beauty]], terms: [elf cosmetics]}
+  CELH: {articles: [[Celsius Holdings]], terms: [Celsius energy drink]}
+  DUOL: {articles: [[Duolingo]], terms: [Duolingo]}
+  HIMS: {articles: [[Hims & Hers Health]], terms: [Hims]}
+  RBLX: {articles: [[Roblox]], terms: [Roblox]}
+  CAVA: {articles: [[Cava (restaurant), Cava Group, Cava (restaurant chain)]], terms: [Cava]}
+  WING: {articles: [[Wingstop]], terms: [Wingstop]}
+  BROS: {articles: [[Dutch Bros, Dutch Bros. Coffee, Dutch Bros Coffee]], terms: [Dutch Bros]}
+  LULU: {articles: [[Lululemon, Lululemon Athletica]], terms: [Lululemon]}
+  ANF: {articles: [[Abercrombie & Fitch]], terms: [Abercrombie]}
+  CMG: {articles: [[Chipotle Mexican Grill]], terms: [Chipotle]}
+  SHAK: {articles: [[Shake Shack]], terms: [Shake Shack]}
+  PTON: {articles: [[Peloton Interactive]], terms: [Peloton]}
+
+# NYSE full-day closures, used only to pick the entry session ahead of time.
+# Scoring uses the actual trading days in the price data. Extend each December.
+holidays:
+  - 2026-12-25
+  - 2027-01-01
+  - 2027-01-18
+  - 2027-02-15
+  - 2027-03-26
+  - 2027-05-31
+  - 2027-06-18
+  - 2027-07-05
+  - 2027-09-06
+  - 2027-11-25
+  - 2027-12-24
