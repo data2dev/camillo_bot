@@ -33,3 +33,19 @@ youtube:
   min_weekly_demand_channels: 2
   min_lift: 2.0
   persistence_weeks: 2
+filing_language:
+  seed: 20261214
+  sample_size: 250
+  max_candidates: 3000
+  min_events: 16
+  docs_start: 2019-01-01
+  events_start: 2020-01-01
+  holdout_end: 2023-12-31
+  as_of: 2026-11-30
+  report_lookback_days: 150
+  drift_sessions: 63
+  extreme_share: 0.10
+  words_per_side: 25
+  min_term_companies: 20
+  min_extreme_companies: 8
+  request_interval: 0.125
