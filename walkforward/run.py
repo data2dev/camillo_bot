@@ -129,13 +129,21 @@ def register(ledger, sources, config, now):
                        registered_at=now.isoformat(), status="registered")
             if lead < config["timing"]["registration_lead_sessions"]:
                 row.update(status="late_registration", note=f"registered {lead} sessions before entry")
-            else:
-                try:
-                    attach_products(row, ticker, sources, config, ledger, today)
-                except Exception as error:  # keep going; the event is recorded with the reason
-                    row.update(status="no_articles", note=f"product lookup failed: {error}"[:300])
             ledger.rows[row["id"]] = row
-            LOG.info("registered %s (%s) %s: %s", row["id"], row["cohort"], row["status"], row["product_source"])
+    # Look up products for new events, and retry earlier lookups that failed (for example a timeout),
+    # as long as the event is still far enough from its entry close.
+    for row in ledger.rows.values():
+        if row["status"] not in OPEN or row["articles"]:
+            continue
+        entry = date.fromisoformat(row["entry"])
+        if rules.sessions_between(today, entry, holidays) < config["timing"]["registration_lead_sessions"]:
+            row.update(status="no_articles", note=row["note"] or "products not resolved before the entry")
+            continue
+        try:
+            attach_products(row, row["ticker"], sources, config, ledger, today)
+        except Exception as error:  # keep going; the next run retries
+            row["note"] = f"product lookup failed, will retry: {error}"[:300]
+        LOG.info("registered %s (%s) %s: %s", row["id"], row["cohort"], row["status"], row["product_source"] or row["note"])
 
 
 def screen(item, ticker, day, sources, universe, core):
@@ -162,6 +170,7 @@ def screen(item, ticker, day, sources, universe, core):
 
 def attach_products(row, ticker, sources, config, ledger, today):
     settings = config["products"]
+    row["note"] = ""
     if ticker in config["core"]:
         spec = config["core"][ticker]
         articles = []
@@ -231,7 +240,7 @@ def decide(ledger, sources, issues, config, now):
     rule = config["rule"]
     today = now.astimezone(EASTERN).date()
     for row in ledger.rows.values():
-        if row["status"] not in OPEN:
+        if row["status"] not in OPEN or not row["articles"]:
             continue
         entry = date.fromisoformat(row["entry"])
         deadline = deadline_of(entry, config)

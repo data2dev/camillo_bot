@@ -74,12 +74,16 @@ class Sources:
 
     def company_items(self, cik: str, ticker: str) -> list[str]:
         """Wikidata items for the issuer, matched by SEC CIK or by NYSE/Nasdaq ticker."""
-        query = f"""
-SELECT DISTINCT ?company WHERE {{
-  {{ VALUES ?cik {{ "{int(cik):010d}" "{int(cik)}" }} ?company wdt:P5531 ?cik . }}
-  UNION {{ VALUES ?ex {{ {' '.join(EXCHANGES)} }} ?company p:P414 ?st . ?st ps:P414 ?ex ; pq:P249 "{ticker}" . }}
-}}"""
-        return sorted({b["company"]["value"].rsplit("/", 1)[-1] for b in self._sparql(query)})
+        # Two indexed lookups instead of one UNION, which times out on the query service.
+        query = f"""SELECT DISTINCT ?company WHERE {{
+  VALUES ?cik {{ "{int(cik):010d}" "{int(cik)}" }} ?company wdt:P5531 ?cik . }}"""
+        found = self._sparql(query)
+        if not found:
+            query = f"""SELECT DISTINCT ?company WHERE {{
+  ?st pq:P249 "{ticker}" . ?company p:P414 ?st . ?st ps:P414 ?ex .
+  VALUES ?ex {{ {' '.join(EXCHANGES)} }} }}"""
+            found = self._sparql(query)
+        return sorted({b["company"]["value"].rsplit("/", 1)[-1] for b in found})
 
     def product_candidates(self, cik: str, ticker: str, limit: int) -> list[tuple[str, str]]:
         """(relation, enwiki title) for the company and its brands, subsidiaries and products."""
