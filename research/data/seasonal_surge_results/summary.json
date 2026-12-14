@@ -1,0 +1,602 @@
+{
+  "entities": {
+    "BECN": "BEACON ROOFING SUPPLY, INC.",
+    "CARR": "CARRIER GLOBAL Corp",
+    "CSL": "CARLISLE COMPANIES INCORPORATED",
+    "GNRC": "GENERAC HOLDINGS INC.",
+    "LII": "LENNOX INTERNATIONAL INC",
+    "OC": "Owens Corning",
+    "POOL": "POOL CORPORATION",
+    "QXO": "QXO, INC.",
+    "TTC": "THE TORO COMPANY",
+    "WSO": "WATSCO, INC."
+  },
+  "themes": {
+    "Roofing": {
+      "n_revenue": 171,
+      "spearman_revenue": -0.242,
+      "surge": {
+        "n": 42,
+        "mean_excess": -0.0383,
+        "beat_spy": 19
+      },
+      "neutral": {
+        "n": 84,
+        "mean_excess": 0.011,
+        "beat_spy": 47
+      },
+      "slump": {
+        "n": 6,
+        "mean_excess": -0.001,
+        "beat_spy": 3
+      },
+      "pass": false
+    },
+    "Generators": {
+      "n_revenue": 20,
+      "spearman_revenue": 0.142,
+      "surge": {
+        "n": 8,
+        "mean_excess": 0.0391,
+        "beat_spy": 6
+      },
+      "neutral": {
+        "n": 7,
+        "mean_excess": -0.0182,
+        "beat_spy": 4
+      },
+      "slump": {
+        "n": 5,
+        "mean_excess": -0.0724,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "HVAC": {
+      "n_revenue": 108,
+      "spearman_revenue": 0.128,
+      "surge": {
+        "n": 22,
+        "mean_excess": -0.0496,
+        "beat_spy": 5
+      },
+      "neutral": {
+        "n": 83,
+        "mean_excess": -0.0051,
+        "beat_spy": 37
+      },
+      "slump": {
+        "n": 3,
+        "mean_excess": 0.0706,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "Pool": {
+      "n_revenue": 10,
+      "spearman_revenue": 0.212,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.1179,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 9,
+        "mean_excess": -0.0057,
+        "beat_spy": 3
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "Snow": {
+      "n_revenue": 9,
+      "spearman_revenue": -0.117,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.0587,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 8,
+        "mean_excess": 0.004,
+        "beat_spy": 5
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    }
+  },
+  "by_file": {
+    "ROOF_hail-damage": {
+      "n_revenue": 57,
+      "spearman_revenue": -0.339,
+      "surge": {
+        "n": 10,
+        "mean_excess": -0.0425,
+        "beat_spy": 5
+      },
+      "neutral": {
+        "n": 30,
+        "mean_excess": 0.0087,
+        "beat_spy": 16
+      },
+      "slump": {
+        "n": 4,
+        "mean_excess": -0.0161,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "ROOF_roof-replacement": {
+      "n_revenue": 57,
+      "spearman_revenue": -0.19,
+      "surge": {
+        "n": 17,
+        "mean_excess": -0.0316,
+        "beat_spy": 8
+      },
+      "neutral": {
+        "n": 27,
+        "mean_excess": 0.0114,
+        "beat_spy": 15
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "ROOF_roof-leak": {
+      "n_revenue": 57,
+      "spearman_revenue": -0.165,
+      "surge": {
+        "n": 15,
+        "mean_excess": -0.043,
+        "beat_spy": 6
+      },
+      "neutral": {
+        "n": 27,
+        "mean_excess": 0.0132,
+        "beat_spy": 16
+      },
+      "slump": {
+        "n": 2,
+        "mean_excess": 0.0294,
+        "beat_spy": 1
+      },
+      "pass": false
+    },
+    "GNRC_power-outage": {
+      "n_revenue": 10,
+      "spearman_revenue": 0.03,
+      "surge": {
+        "n": 5,
+        "mean_excess": 0.051,
+        "beat_spy": 4
+      },
+      "neutral": {
+        "n": 3,
+        "mean_excess": -0.1131,
+        "beat_spy": 1
+      },
+      "slump": {
+        "n": 2,
+        "mean_excess": -0.002,
+        "beat_spy": 1
+      },
+      "pass": false
+    },
+    "GNRC_whole-house-generator": {
+      "n_revenue": 10,
+      "spearman_revenue": 0.212,
+      "surge": {
+        "n": 3,
+        "mean_excess": 0.0192,
+        "beat_spy": 2
+      },
+      "neutral": {
+        "n": 4,
+        "mean_excess": 0.053,
+        "beat_spy": 3
+      },
+      "slump": {
+        "n": 3,
+        "mean_excess": -0.1193,
+        "beat_spy": 1
+      },
+      "pass": false
+    },
+    "HVAC_ac-repair": {
+      "n_revenue": 54,
+      "spearman_revenue": -0.055,
+      "surge": {
+        "n": 12,
+        "mean_excess": -0.0636,
+        "beat_spy": 3
+      },
+      "neutral": {
+        "n": 39,
+        "mean_excess": -0.0026,
+        "beat_spy": 17
+      },
+      "slump": {
+        "n": 3,
+        "mean_excess": 0.0706,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "HVAC_ac-not-cooling": {
+      "n_revenue": 54,
+      "spearman_revenue": 0.338,
+      "surge": {
+        "n": 10,
+        "mean_excess": -0.0328,
+        "beat_spy": 2
+      },
+      "neutral": {
+        "n": 44,
+        "mean_excess": -0.0074,
+        "beat_spy": 20
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "POOL_pool-chemicals": {
+      "n_revenue": 10,
+      "spearman_revenue": 0.212,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.1179,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 9,
+        "mean_excess": -0.0057,
+        "beat_spy": 3
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "TTC_snow-blower": {
+      "n_revenue": 9,
+      "spearman_revenue": -0.117,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.0587,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 8,
+        "mean_excess": 0.004,
+        "beat_spy": 5
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    }
+  },
+  "by_ticker": {
+    "Roofing:BECN": {
+      "n_revenue": 48,
+      "spearman_revenue": -0.177,
+      "surge": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "neutral": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "Roofing:CSL": {
+      "n_revenue": 60,
+      "spearman_revenue": -0.312,
+      "surge": {
+        "n": 17,
+        "mean_excess": -0.0012,
+        "beat_spy": 9
+      },
+      "neutral": {
+        "n": 40,
+        "mean_excess": 0.0026,
+        "beat_spy": 25
+      },
+      "slump": {
+        "n": 3,
+        "mean_excess": 0.017,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "Roofing:OC": {
+      "n_revenue": 60,
+      "spearman_revenue": -0.315,
+      "surge": {
+        "n": 17,
+        "mean_excess": -0.0416,
+        "beat_spy": 10
+      },
+      "neutral": {
+        "n": 40,
+        "mean_excess": 0.0089,
+        "beat_spy": 19
+      },
+      "slump": {
+        "n": 3,
+        "mean_excess": -0.0189,
+        "beat_spy": 1
+      },
+      "pass": false
+    },
+    "Roofing:QXO": {
+      "n_revenue": 3,
+      "spearman_revenue": null,
+      "surge": {
+        "n": 8,
+        "mean_excess": -0.1099,
+        "beat_spy": 0
+      },
+      "neutral": {
+        "n": 4,
+        "mean_excess": 0.1169,
+        "beat_spy": 3
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "Generators:GNRC": {
+      "n_revenue": 20,
+      "spearman_revenue": 0.142,
+      "surge": {
+        "n": 8,
+        "mean_excess": 0.0391,
+        "beat_spy": 6
+      },
+      "neutral": {
+        "n": 7,
+        "mean_excess": -0.0182,
+        "beat_spy": 4
+      },
+      "slump": {
+        "n": 5,
+        "mean_excess": -0.0724,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "HVAC:CARR": {
+      "n_revenue": 28,
+      "spearman_revenue": 0.166,
+      "surge": {
+        "n": 6,
+        "mean_excess": -0.0141,
+        "beat_spy": 2
+      },
+      "neutral": {
+        "n": 21,
+        "mean_excess": 0.0047,
+        "beat_spy": 11
+      },
+      "slump": {
+        "n": 1,
+        "mean_excess": 0.1629,
+        "beat_spy": 1
+      },
+      "pass": false
+    },
+    "HVAC:LII": {
+      "n_revenue": 40,
+      "spearman_revenue": 0.001,
+      "surge": {
+        "n": 8,
+        "mean_excess": -0.0534,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 31,
+        "mean_excess": -0.0104,
+        "beat_spy": 14
+      },
+      "slump": {
+        "n": 1,
+        "mean_excess": 0.1019,
+        "beat_spy": 1
+      },
+      "pass": false
+    },
+    "HVAC:WSO": {
+      "n_revenue": 40,
+      "spearman_revenue": 0.219,
+      "surge": {
+        "n": 8,
+        "mean_excess": -0.0724,
+        "beat_spy": 2
+      },
+      "neutral": {
+        "n": 31,
+        "mean_excess": -0.0065,
+        "beat_spy": 12
+      },
+      "slump": {
+        "n": 1,
+        "mean_excess": -0.053,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "Pool:POOL": {
+      "n_revenue": 10,
+      "spearman_revenue": 0.212,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.1179,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 9,
+        "mean_excess": -0.0057,
+        "beat_spy": 3
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "Snow:TTC": {
+      "n_revenue": 9,
+      "spearman_revenue": -0.117,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.0587,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 8,
+        "mean_excess": 0.004,
+        "beat_spy": 5
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    }
+  },
+  "themes_excl_2022": {
+    "Roofing": {
+      "n_revenue": 153,
+      "spearman_revenue": -0.138,
+      "surge": {
+        "n": 42,
+        "mean_excess": -0.0383,
+        "beat_spy": 19
+      },
+      "neutral": {
+        "n": 72,
+        "mean_excess": 0.0137,
+        "beat_spy": 41
+      },
+      "slump": {
+        "n": 6,
+        "mean_excess": -0.001,
+        "beat_spy": 3
+      },
+      "pass": false
+    },
+    "Generators": {
+      "n_revenue": 18,
+      "spearman_revenue": 0.137,
+      "surge": {
+        "n": 8,
+        "mean_excess": 0.0391,
+        "beat_spy": 6
+      },
+      "neutral": {
+        "n": 6,
+        "mean_excess": 0.0378,
+        "beat_spy": 4
+      },
+      "slump": {
+        "n": 4,
+        "mean_excess": -0.002,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "HVAC": {
+      "n_revenue": 96,
+      "spearman_revenue": 0.175,
+      "surge": {
+        "n": 19,
+        "mean_excess": -0.0529,
+        "beat_spy": 4
+      },
+      "neutral": {
+        "n": 74,
+        "mean_excess": -0.0065,
+        "beat_spy": 32
+      },
+      "slump": {
+        "n": 3,
+        "mean_excess": 0.0706,
+        "beat_spy": 2
+      },
+      "pass": false
+    },
+    "Pool": {
+      "n_revenue": 9,
+      "spearman_revenue": 0.217,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.1179,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 8,
+        "mean_excess": 0.0006,
+        "beat_spy": 3
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    },
+    "Snow": {
+      "n_revenue": 8,
+      "spearman_revenue": -0.167,
+      "surge": {
+        "n": 1,
+        "mean_excess": 0.0587,
+        "beat_spy": 1
+      },
+      "neutral": {
+        "n": 7,
+        "mean_excess": 0.0095,
+        "beat_spy": 5
+      },
+      "slump": {
+        "n": 0,
+        "mean_excess": null,
+        "beat_spy": 0
+      },
+      "pass": false
+    }
+  }
+}
