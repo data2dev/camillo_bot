@@ -81,6 +81,14 @@ python -m backtest.trends score trends-events.csv gta6.csv roofing.csv > scored.
 
 The score uses the previous completed calendar month as of the entry close. It compares `GTA 6` with its preceding three months and `roof repair` with the same month one year earlier. It reports results relative to SPY over the same dates, with entry at the close preceding the filing date. It uses the SEC acceptance time as a proxy for the first reaction session and excludes filings with a different report date or an intraday acceptance. Downloaded Trends exports give retrospective interest scores from a single snapshot. The study measures earnings-window stock performance and leaves the relationship with segment sales open.
 
+For the daily consumer-product comparison, collect the event inputs with `cohort=trends_products`, then run:
+
+```bash
+python -m backtest.trends score-products trends-events.csv barbie.csv iphone.csv nike.csv gta62.csv
+```
+
+Each case needs 35 consecutive daily observations ending the day before entry. The latest seven days qualify if their average is at least twice the preceding 28-day average, with a positive baseline. The output also records peak dates within each export. Google Trends scales each export to its own peak, so those dates describe the selected chart range.
+
 ## S&P 500 backtest
 
 Select `sp500` in **Actions → SEC backtest → Run workflow**. The `sp500_pilot` option checks the workflow on six known names. Leave it off for the historical index universe. The initial full run can take hours. Workers share the SEC work across two jobs at a time with at most approximately six request starts per second in aggregate. The workflow caches requests by shard, backs off on transient errors, and ends a shard's SEC collection if a rate limit persists or access is denied.

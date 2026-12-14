@@ -23,6 +23,7 @@ on:
           - vgt
           - youtube
           - trends
+          - trends_products
       sp500_pilot:
         description: Run only the selected index's workflow smoke cases
         type: boolean
@@ -264,7 +265,7 @@ jobs:
           path: data/backtest/filing-audit/
           if-no-files-found: ignore
   sec:
-    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\"]'), inputs.cohort)"
+    if: "!contains(fromJSON('[\"sp500\",\"nasdaq100\",\"vgt\",\"sp500_research\",\"filing_audit\",\"tech_sizing\",\"youtube\",\"trends\",\"trends_products\"]'), inputs.cohort)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -573,7 +574,7 @@ jobs:
           path: data/backtest/sp500/results/
           if-no-files-found: ignore
   trends:
-    if: inputs.cohort == 'trends'
+    if: inputs.cohort == 'trends' || inputs.cohort == 'trends_products'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -587,7 +588,13 @@ jobs:
       - name: Collect public earnings and price inputs
         env:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
-        run: python -m backtest.trends collect > "$RUNNER_TEMP/trends-events.csv"
+          BACKTEST_COHORT: ${{ inputs.cohort }}
+        run: |
+          options=()
+          if [[ "$BACKTEST_COHORT" == trends_products ]]; then
+              options+=(--products)
+          fi
+          python -m backtest.trends collect "${options[@]}" > "$RUNNER_TEMP/trends-events.csv"
       - name: Publish earnings inputs
         run: |
           python - <<'PY'
