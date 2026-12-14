@@ -44,7 +44,7 @@ DRAWS, SEED = 20_000, 20261214
 PAGE_LIMIT = 9_000
 MASTER_INDEX = "https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{quarter}/master.{suffix}"
 
-HIT_FIELDS = ("ticker", "cik", "term", "month", "doc_id", "adsh", "file_date", "form", "filer_ciks")
+HIT_FIELDS = ("ticker", "cik", "term", "month", "doc_id", "adsh", "file_date", "form", "filer_ciks", "items")
 PULL_FIELDS = ("ticker", "cik", "term", "month", "reported_total", "retrieved", "status")
 EVENT_FIELDS = (
     "ticker", "cik", "filing_date", "report_date", "entry_date", "exit_date",
@@ -132,6 +132,7 @@ def hit_row(key, month, hit):
     return (
         *key, month.isoformat(), hit["_id"], source.get("adsh", hit["_id"].split(":")[0]),
         source.get("file_date", ""), source.get("form", ""), ";".join(map(str, filers)),
+        ";".join(str(item) for item in source.get("items") or []),
     )
 
 
@@ -379,11 +380,31 @@ def hit_measures(hits, pulls, volume):
     return measures
 
 
+GOVERNANCE_ITEMS = {"5.02", "5.03", "5.07", "9.01"}
+
+
+def hit_items(row):
+    return {item.strip() for item in (row.get("items") or "").split(";") if item.strip()}
+
+
+def is_8k(row):
+    return row["form"].startswith("8-K")
+
+
 OWN_TESTS = {
-    "Own filings, all forms": lambda form: True,
-    "Own 8-K only": lambda form: form.startswith("8-K"),
-    "Own 10-K and 10-Q only": lambda form: form.split("/")[0] in {"10-K", "10-Q"},
+    "Own filings, all forms": lambda row: True,
+    "Own 8-K only": is_8k,
+    "Own 10-K and 10-Q only": lambda row: row["form"].split("/")[0] in {"10-K", "10-Q"},
 }
+# Addendum 2: descriptive drop-one breakdown of the all-forms rule.
+BREAKDOWN = {
+    "Own minus 8-Ks": lambda row: not is_8k(row),
+    "Own minus 10-Ks and 10-Qs": lambda row: row["form"].split("/")[0] not in {"10-K", "10-Q"},
+    "Own minus Item 2.02 8-Ks": lambda row: not (is_8k(row) and "2.02" in hit_items(row)),
+    "Own minus governance-only 8-Ks": lambda row: not (
+        is_8k(row) and hit_items(row) and hit_items(row) <= GOVERNANCE_ITEMS),
+}
+OWN_VARIANTS = {**OWN_TESTS, **BREAKDOWN}
 
 
 def load_pulls(directory, prefix=""):
@@ -402,20 +423,20 @@ def own_measures(hits, pulls):
     for row in pulls:
         if row["status"] == "complete":
             complete[row["ticker"], row["cik"], row["term"]].add(date.fromisoformat(row["month"]))
-    counts = {name: defaultdict(lambda: defaultdict(int)) for name in OWN_TESTS}
+    counts = {name: defaultdict(lambda: defaultdict(int)) for name in OWN_VARIANTS}
     for row in hits:
         key = row["ticker"], row["cik"], row["term"]
         owners = {int(item) for item in row["filer_ciks"].split(";") if item}
         if int(row["cik"]) not in owners:
             continue
         month = date.fromisoformat(row["month"])
-        for name, keep in OWN_TESTS.items():
-            if keep(row["form"]):
+        for name, keep in OWN_VARIANTS.items():
+            if keep(row):
                 counts[name][key][month] += 1
     measures = {}
     for key, available in complete.items():
         measures[key] = {"available": available}
-        for name in OWN_TESTS:
+        for name in OWN_VARIANTS:
             measures[key][name] = sum_measure({month: counts[name][key][month] for month in available})
     return measures
 
@@ -709,7 +730,7 @@ def in_sample(reference, hits_dir, events, volume, output):
     own_hits, own_pulls = load_pulls(hits_dir, "own_in_sample_")
     own = own_measures(own_hits, own_pulls)
     own_scored, own_trades = score_measures(
-        groups, by_issuer, own, list(OWN_TESTS), SIGNAL_START, SIGNAL_END,
+        groups, by_issuer, own, list(OWN_VARIANTS), SIGNAL_START, SIGNAL_END,
         lambda trade: in_window(trade, DISCOVERY_START, DISCOVERY_END, DISCOVERY_END))
     for name, trades in own_trades.items():
         all_trades.extend(trades)
@@ -736,7 +757,7 @@ def in_sample(reference, hits_dir, events, volume, output):
         f"Entity-filter counts matching the own hits in the full pulls: {agree}/{len(compared)} issuer-months.",
         "",
         *TABLE_HEAD,
-        *(table_row(name, own_scored.get(name, []), population) for name in OWN_TESTS),
+        *(table_row(name, own_scored.get(name, []), population) for name in OWN_VARIANTS),
     ]
     lines += stats_section("April 2024 to July 2026", [
         ("Archived 43 signal trades", archived),
@@ -752,7 +773,8 @@ def in_sample(reference, hits_dir, events, volume, output):
         )
         lines.append(f"- {name}: {dict(sorted(status.items()))}; scored but outside the window: {outside}")
     return lines, {name: (summary(own_scored.get(name, [])), summary(population),
-                          permutation(own_scored.get(name, []), population)[0]) for name in OWN_TESTS}
+                          permutation(own_scored.get(name, []), population)[0]) for name in OWN_VARIANTS}, \
+        own_scored.get("Own filings, all forms", [])
 
 
 def out_of_sample(oos_dir, events, output, hits_dir=None):
@@ -813,7 +835,7 @@ def out_of_sample(oos_dir, events, output, hits_dir=None):
     own_hits, own_pulls = load_pulls(hits_dir, "own_oos_")
     own = own_measures(own_hits, own_pulls)
     own_scored, own_trades = score_measures(
-        groups, events_by_issuer(events), own, list(OWN_TESTS), OOS_SIGNAL_START, OOS_SIGNAL_END,
+        groups, events_by_issuer(events), own, list(OWN_VARIANTS), OOS_SIGNAL_START, OOS_SIGNAL_END,
         lambda trade: in_window(trade, OOS_ENTRY_START, OOS_EXIT_BEFORE - timedelta(days=1),
                                 OOS_EXIT_BEFORE - timedelta(days=1)))
     write_csv(output / "oos_own_trades.csv", TRADE_FIELDS,
@@ -823,7 +845,7 @@ def out_of_sample(oos_dir, events, output, hits_dir=None):
         f"Own-filing pulls by status: {dict(sorted(Counter(r['status'].split(':')[0] for r in own_pulls).items()))}.",
         "",
         *TABLE_HEAD,
-        *(table_row(name, own_scored.get(name, []), population) for name in OWN_TESTS),
+        *(table_row(name, own_scored.get(name, []), population) for name in OWN_VARIANTS),
     ]
     lines += stats_section("2020 to 2023 signals", [
         ("Frozen VGT rule", trades),
@@ -831,7 +853,8 @@ def out_of_sample(oos_dir, events, output, hits_dir=None):
         ("No-signal pool (every report)", population),
     ])
     return lines, {name: (summary(own_scored.get(name, [])), base,
-                          permutation(own_scored.get(name, []), population)[0]) for name in OWN_TESTS}
+                          permutation(own_scored.get(name, []), population)[0]) for name in OWN_VARIANTS}, \
+        own_scored.get("Own filings, all forms", [])
 
 
 def report(args):
@@ -854,7 +877,7 @@ def report(args):
     events = load_events(args.output / "events_in_sample_all.csv")
     volume = filing_volume(client, VOLUME_START, HIT_END)
     write_csv(args.output / "filing_volume.csv", ("month", "filings"), sorted(volume.items()))
-    sample_lines, sample_own = in_sample(args.reference, args.hits, events, volume, args.output)
+    sample_lines, sample_own, sample_trades = in_sample(args.reference, args.hits, events, volume, args.output)
     lines += sample_lines
 
     if args.oos:
@@ -864,16 +887,25 @@ def report(args):
             oos_groups, edgar, args.cache / "prices", benchmark, date(2019, 12, 1), date(2024, 6, 30))
         write_csv(args.output / "events_oos_all.csv", EVENT_FIELDS,
                   [[row.get(field, "") for field in EVENT_FIELDS] for row in oos_events])
-        oos_lines, oos_own = out_of_sample(
+        oos_lines, oos_own, oos_trades = out_of_sample(
             args.oos, load_events(args.output / "events_oos_all.csv"), args.output, args.hits)
         lines += [""] + oos_lines
         lines += ["", "## Own-filing variants: both windows (pre-registered addendum)", "",
                   "A variant counts only if it passes in both windows.", ""]
-        for name in OWN_TESTS:
+        for name in OWN_VARIANTS:
+            if name in BREAKDOWN and name == next(iter(BREAKDOWN)):
+                lines += ["", "Form breakdown (descriptive, addendum 2). Removing a group that carries the edge "
+                          "should weaken the rule in both windows:", ""]
             calls = [verdict(*sample_own[name]), verdict(*oos_own[name])]
             final = "Passes both" if calls == ["Edge", "Edge"] else (
                 "Overfit: in-sample only" if calls[0] == "Edge" else "Fails")
-            lines.append(f"- {name}: 2024–26 {calls[0].lower()}, 2020–23 {calls[1].lower()}. **{final}.**")
+            sample_stats, oos_stats = sample_own[name][0], oos_own[name][0]
+            rates = (f" Win rate {sample_stats['rate'] or 0:.0%} ({sample_stats['n']} trades) and "
+                     f"{oos_stats['rate'] or 0:.0%} ({oos_stats['n']} trades).")
+            lines.append(f"- {name}: 2024–26 {calls[0].lower()}, 2020–23 {calls[1].lower()}. **{final}.**{rates}")
+        from backtest.loss_controls import loss_control_section
+
+        lines += loss_control_section(edgar, args.cache / "prices", sample_trades, oos_trades, args.output)
     else:
         lines += ["", "## Test 4: out-of-sample run", "", "Not run: no out-of-sample scan was supplied."]
     text = "\n".join(lines) + "\n"

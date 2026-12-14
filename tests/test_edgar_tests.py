@@ -80,12 +80,18 @@ class OwnTests(unittest.TestCase):
     def test_own_measures_split_forms(self):
         month = date(2024, 1, 1)
         base = {"ticker": "T", "cik": "5", "term": "x", "month": month.isoformat()}
-        hits = [{**base, "filer_ciks": "5", "form": form} for form in ("8-K", "8-K", "10-Q", "6-K")]
-        hits.append({**base, "filer_ciks": "7", "form": "8-K"})
+        hits = [{**base, "filer_ciks": "5", "form": "8-K", "items": "2.02;9.01"},
+                {**base, "filer_ciks": "5", "form": "8-K", "items": "5.02;9.01"},
+                {**base, "filer_ciks": "5", "form": "10-Q", "items": ""},
+                {**base, "filer_ciks": "5", "form": "6-K", "items": ""}]
+        hits.append({**base, "filer_ciks": "7", "form": "8-K", "items": ""})
         own = et.own_measures(hits, [{**base, "status": "complete"}])[("T", "5", "x")]
         self.assertEqual(own["Own filings, all forms"]([month], [month])[0], 4)
         self.assertEqual(own["Own 8-K only"]([month], [month])[0], 2)
         self.assertEqual(own["Own 10-K and 10-Q only"]([month], [month])[0], 1)
+        self.assertEqual(own["Own minus Item 2.02 8-Ks"]([month], [month])[0], 3)
+        self.assertEqual(own["Own minus governance-only 8-Ks"]([month], [month])[0], 3)
+        self.assertEqual(own["Own minus 8-Ks"]([month], [month])[0], 2)
 
 
 class UniverseTests(unittest.TestCase):
