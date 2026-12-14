@@ -676,7 +676,7 @@ jobs:
   edgar_collect:
     if: inputs.cohort == 'edgar_tests'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -697,6 +697,13 @@ jobs:
           path: data/backtest/edgar-tests/reference
           run-id: 49050456025
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        if: inputs.resume_run != ''
+        with:
+          name: vgt_oos-backtest
+          path: data/backtest/edgar-tests/oos
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
       - uses: actions/cache@v5
         with:
           path: .cache/edgar-tests/edgar
@@ -707,8 +714,12 @@ jobs:
           SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
           SHARD: ${{ matrix.shard }}
         run: |
+          options=()
+          if [ -f data/backtest/edgar-tests/oos/coverage.csv ]; then
+            options+=(--oos data/backtest/edgar-tests/oos)
+          fi
           python -m backtest.edgar_tests collect --reference data/backtest/edgar-tests/reference \
-            --output data/backtest/edgar-tests/hits --shard "$SHARD" --shards 4
+            --output data/backtest/edgar-tests/hits --shard "$SHARD" --shards 4 "${options[@]}"
       - uses: actions/upload-artifact@v6
         if: always()
         with:

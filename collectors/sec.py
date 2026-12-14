@@ -42,7 +42,7 @@ class Edgar:
             raise ValueError(f"EDGAR returned an inexact count for {term}, {start} through {end}")
         return int(total["value"])
 
-    def search(self, term: str, start: date, end: date, forms: list[str], offset: int = 0) -> dict:
+    def search(self, term: str, start: date, end: date, forms: list[str], offset: int = 0, cik: str | None = None) -> dict:
         query = {
             "q": f'"{term}"',
             "dateRange": "custom",
@@ -50,6 +50,8 @@ class Edgar:
             "enddt": end.isoformat(),
             "forms": ",".join(forms),
         }
+        if cik:
+            query["ciks"] = f"{int(cik):010d}"
         if offset:
             # Leave the first page's URL unchanged so existing caches still apply.
             query["from"] = offset

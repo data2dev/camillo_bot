@@ -38,3 +38,15 @@ Rebuild the VGT universe from the VGT N-PORT portfolio publicly filed by each mo
 - If the baseline pool wins about as often as the 43 trades, the EDGAR signal adds little and the result comes mainly from holding large tech stocks through earnings in this period.
 - If the variants that remove self-mentions or count filers do better, the next version of the signal should use them.
 - If the out-of-sample result fails the pass mark, the baseline should not be traded live.
+
+## Addendum (December 14, 2026, 05:25 UTC): own-filing variants by form
+
+Added after Test 2 showed that removing the target's own filings removed most of the in-sample edge. Because the idea came from seeing that result, these variants must pass on **both** the April 2024–July 2026 window and the 2020–2023 out-of-sample window to count. Passing only in-sample is reported as overfit.
+
+Own filings are hits whose filer list includes the target's CIK, pulled with EDGAR's entity filter. The rule, minimums, trade and pass mark are unchanged.
+
+- **Own filings, all forms**: own 10-K, 10-Q, 8-K, 20-F and 6-K documents.
+- **Own 8-K only**: own 8-K documents, including exhibits such as press releases.
+- **Own 10-K and 10-Q only**: own periodic reports.
+
+As a check, the in-sample own counts from the entity filter must match the own hits in the full pulls from Test 2.

@@ -38,6 +38,7 @@ SIGNAL_START, SIGNAL_END = date(2024, 1, 1), date(2026, 6, 1)
 DISCOVERY_START, DISCOVERY_END = date(2024, 4, 1), date(2026, 7, 31)
 OOS_SIGNAL_START, OOS_SIGNAL_END = date(2020, 1, 1), date(2023, 12, 1)
 OOS_ENTRY_START, OOS_EXIT_BEFORE = date(2020, 1, 1), date(2024, 4, 1)
+OOS_HIT_START, OOS_HIT_END = date(2018, 9, 1), date(2023, 11, 1)
 PASS_MARGIN, PASS_P, MIN_TRADES = 0.10, 0.05, 20
 DRAWS, SEED = 20_000, 20261214
 PAGE_LIMIT = 9_000
@@ -96,21 +97,22 @@ def shard_of(cik, shards):
 
 # ---------------------------------------------------------------- EDGAR hits
 
-def fetch_hits(edgar, term, start, end, forms=FORMS):
+def fetch_hits(edgar, term, start, end, forms=FORMS, cik=None):
     """Return every full-text hit in a filing-date range, splitting ranges EDGAR caps."""
-    page = edgar.search(term, start, end, forms)
+    extra = {"cik": cik} if cik else {}
+    page = edgar.search(term, start, end, forms, **extra)
     total = page["total"]
     if total.get("relation") != "eq" or total["value"] > PAGE_LIMIT:
         if start == end:
             raise ValueError(f"{term} on {start} has more hits than one search can page through")
         middle = start + (end - start) // 2
-        first, first_total = fetch_hits(edgar, term, start, middle, forms)
-        second, second_total = fetch_hits(edgar, term, middle + timedelta(days=1), end, forms)
+        first, first_total = fetch_hits(edgar, term, start, middle, forms, cik)
+        second, second_total = fetch_hits(edgar, term, middle + timedelta(days=1), end, forms, cik)
         return first + second, first_total + second_total
     expected = total["value"]
     hits = {row["_id"]: row for row in page.get("hits", [])}
     while len(hits) < expected:
-        more = edgar.search(term, start, end, forms, offset=len(hits)).get("hits", [])
+        more = edgar.search(term, start, end, forms, offset=len(hits), **extra).get("hits", [])
         before = len(hits)
         hits.update((row["_id"], row) for row in more)
         if len(hits) == before:
@@ -127,9 +129,10 @@ def hit_row(key, month, hit):
     )
 
 
-def collect(reference, output, shard, shards, edgar):
+def collect(reference, output, shard, shards, edgar, own=False, start=HIT_START, end=HIT_END,
+            derive=False, label=""):
     coverage = read_csv(reference / "coverage.csv")
-    groups = sorted(issuer_groups(coverage))
+    groups = sorted(issuer_groups(coverage, derive_top_ten(coverage) if derive else None))
     output.mkdir(parents=True, exist_ok=True)
     hits, pulls = [], []
     stopped = None
@@ -138,12 +141,12 @@ def collect(reference, output, shard, shards, edgar):
         if shard_of(cik, shards) != shard:
             continue
         LOG.info("Shard %s: %s (%s)", shard, ticker, term)
-        for month in months(HIT_START, HIT_END):
+        for month in months(start, end):
             if stopped:
                 pulls.append((*key, month.isoformat(), "", 0, stopped))
                 continue
             try:
-                rows, total = fetch_hits(edgar, term, month, month_end(month))
+                rows, total = fetch_hits(edgar, term, month, month_end(month), cik=cik if own else None)
             except HTTPError as error:
                 status = f"http_{error.code}"
                 if error.code in {403, 429}:
@@ -156,10 +159,11 @@ def collect(reference, output, shard, shards, edgar):
             hits.extend(hit_row(key, month, hit) for hit in rows)
             status = "complete" if len(rows) == total else "incomplete"
             pulls.append((*key, month.isoformat(), total, len(rows), status))
-    write_csv(output / "hits.csv", HIT_FIELDS, hits)
-    write_csv(output / "pulls.csv", PULL_FIELDS, pulls)
+    prefix = f"own_{label}_" if own else ""
+    write_csv(output / f"{prefix}hits.csv", HIT_FIELDS, hits)
+    write_csv(output / f"{prefix}pulls.csv", PULL_FIELDS, pulls)
     done = sum(row[-1] == "complete" for row in pulls)
-    print(f"Shard {shard}: {done}/{len(pulls)} issuer-months complete, {len(hits)} hits")
+    print(f"Shard {shard} {prefix or 'all'}: {done}/{len(pulls)} issuer-months complete, {len(hits)} hits")
 
 
 # ---------------------------------------------------------------- filing volume
@@ -367,6 +371,72 @@ def hit_measures(hits, pulls, volume):
             "Normalized by filing volume": normalized_measure(counts, volume),
         }
     return measures
+
+
+OWN_TESTS = {
+    "Own filings, all forms": lambda form: True,
+    "Own 8-K only": lambda form: form.startswith("8-K"),
+    "Own 10-K and 10-Q only": lambda form: form.split("/")[0] in {"10-K", "10-Q"},
+}
+
+
+def load_pulls(directory, prefix=""):
+    hits, pulls = [], []
+    if directory is None or not directory.exists():
+        return hits, pulls
+    for folder in sorted(path for path in [directory, *directory.rglob("*")] if path.is_dir()):
+        if (folder / f"{prefix}pulls.csv").exists():
+            hits.extend(read_csv(folder / f"{prefix}hits.csv"))
+            pulls.extend(read_csv(folder / f"{prefix}pulls.csv"))
+    return hits, pulls
+
+
+def own_measures(hits, pulls):
+    complete = defaultdict(set)
+    for row in pulls:
+        if row["status"] == "complete":
+            complete[row["ticker"], row["cik"], row["term"]].add(date.fromisoformat(row["month"]))
+    counts = {name: defaultdict(lambda: defaultdict(int)) for name in OWN_TESTS}
+    for row in hits:
+        key = row["ticker"], row["cik"], row["term"]
+        owners = {int(item) for item in row["filer_ciks"].split(";") if item}
+        if int(row["cik"]) not in owners:
+            continue
+        month = date.fromisoformat(row["month"])
+        for name, keep in OWN_TESTS.items():
+            if keep(row["form"]):
+                counts[name][key][month] += 1
+    measures = {}
+    for key, available in complete.items():
+        measures[key] = {"available": available}
+        for name in OWN_TESTS:
+            measures[key][name] = sum_measure({month: counts[name][key][month] for month in available})
+    return measures
+
+
+def score_measures(groups, by_issuer, measures, names, signal_start, signal_end, keep):
+    trades = defaultdict(list)
+    for key, qualifying in sorted(groups.items()):
+        if key not in measures:
+            continue
+        available = measures[key]["available"]
+        for name in names:
+            found = list(detect_generic(available, measures[key][name]))
+            trades[name].extend(signal_trades(
+                name, key, found, by_issuer.get(key[:2], []), qualifying, signal_start, signal_end))
+    deduped = {name: dedupe(rows) for name, rows in trades.items()}
+    scored = {name: [trade for trade in rows if keep(trade)] for name, rows in deduped.items()}
+    return scored, deduped
+
+
+def events_by_issuer(events):
+    grouped = defaultdict(list)
+    for event in events:
+        if event.get("filing_date"):
+            grouped[event["ticker"], event["cik"]].append(event)
+    for rows in grouped.values():
+        rows.sort(key=lambda row: row["filing_date"])
+    return grouped
 
 
 def signal_trades(test, key, signals, issuer_events_sorted, qualifying, signal_start, signal_end):
@@ -588,6 +658,38 @@ def in_sample(reference, hits_dir, events, volume, output):
         "Distinct other filers", "Normalized by filing volume",
     ):
         lines.append(table_row(name, scored.get(name, []), population))
+    own_hits, own_pulls = load_pulls(hits_dir, "own_in_sample_")
+    own = own_measures(own_hits, own_pulls)
+    own_scored, own_trades = score_measures(
+        groups, by_issuer, own, list(OWN_TESTS), SIGNAL_START, SIGNAL_END,
+        lambda trade: in_window(trade, DISCOVERY_START, DISCOVERY_END, DISCOVERY_END))
+    for name, trades in own_trades.items():
+        all_trades.extend(trades)
+    write_csv(output / "in_sample_trades.csv", TRADE_FIELDS, as_trade_rows(all_trades))
+    # Entity-filter pulls should reproduce the own hits inside the full pulls.
+    full_own = defaultdict(int)
+    for row in hits:
+        if int(row["cik"]) in {int(item) for item in row["filer_ciks"].split(";") if item}:
+            full_own[row["ticker"], row["cik"], row["term"], row["month"]] += 1
+    entity = defaultdict(int)
+    for row in own_hits:
+        entity[row["ticker"], row["cik"], row["term"], row["month"]] += 1
+    both = [
+        (row["ticker"], row["cik"], row["term"], row["month"]) for row in own_pulls if row["status"] == "complete"
+    ]
+    full_complete = {
+        (row["ticker"], row["cik"], row["term"], row["month"]) for row in pulls if row["status"] == "complete"
+    }
+    compared = [key for key in both if key in full_complete]
+    agree = sum(full_own[key] == entity[key] for key in compared)
+    lines += [
+        "", "### Addendum: own filings by form (in-sample)", "",
+        f"Own-filing pulls by status: {dict(sorted(Counter(r['status'].split(':')[0] for r in own_pulls).items()))}. "
+        f"Entity-filter counts matching the own hits in the full pulls: {agree}/{len(compared)} issuer-months.",
+        "",
+        *TABLE_HEAD,
+        *(table_row(name, own_scored.get(name, []), population) for name in OWN_TESTS),
+    ]
     lines += ["", "Unscored signals by status:", ""]
     for name, trades in tests.items():
         status = Counter(trade["status"] for trade in dedupe(trades))
@@ -596,10 +698,11 @@ def in_sample(reference, hits_dir, events, volume, output):
             for trade in trades
         )
         lines.append(f"- {name}: {dict(sorted(status.items()))}; scored but outside the window: {outside}")
-    return lines
+    return lines, {name: (summary(own_scored.get(name, [])), summary(population),
+                          permutation(own_scored.get(name, []), population)[0]) for name in OWN_TESTS}
 
 
-def out_of_sample(oos_dir, events, output):
+def out_of_sample(oos_dir, events, output, hits_dir=None):
     coverage = read_csv(oos_dir / "coverage.csv")
     top_ten = derive_top_ten(coverage)
     groups = issuer_groups(coverage, top_ten)
@@ -653,7 +756,23 @@ def out_of_sample(oos_dir, events, output):
     ]
     for year, rows in sorted(by_year.items()):
         lines.append(table_row(f"  Signals in {year}", rows, population))
-    return lines
+    own_hits, own_pulls = load_pulls(hits_dir, "own_oos_")
+    own = own_measures(own_hits, own_pulls)
+    own_scored, own_trades = score_measures(
+        groups, events_by_issuer(events), own, list(OWN_TESTS), OOS_SIGNAL_START, OOS_SIGNAL_END,
+        lambda trade: in_window(trade, OOS_ENTRY_START, OOS_EXIT_BEFORE - timedelta(days=1),
+                                OOS_EXIT_BEFORE - timedelta(days=1)))
+    write_csv(output / "oos_own_trades.csv", TRADE_FIELDS,
+              as_trade_rows([trade for rows in own_trades.values() for trade in rows]))
+    lines += [
+        "", "### Addendum: own filings by form (out-of-sample)", "",
+        f"Own-filing pulls by status: {dict(sorted(Counter(r['status'].split(':')[0] for r in own_pulls).items()))}.",
+        "",
+        *TABLE_HEAD,
+        *(table_row(name, own_scored.get(name, []), population) for name in OWN_TESTS),
+    ]
+    return lines, {name: (summary(own_scored.get(name, [])), base,
+                          permutation(own_scored.get(name, []), population)[0]) for name in OWN_TESTS}
 
 
 def report(args):
@@ -676,7 +795,8 @@ def report(args):
     events = load_events(args.output / "events_in_sample_all.csv")
     volume = filing_volume(client, VOLUME_START, HIT_END)
     write_csv(args.output / "filing_volume.csv", ("month", "filings"), sorted(volume.items()))
-    lines += in_sample(args.reference, args.hits, events, volume, args.output)
+    sample_lines, sample_own = in_sample(args.reference, args.hits, events, volume, args.output)
+    lines += sample_lines
 
     if args.oos:
         oos_coverage = read_csv(args.oos / "coverage.csv")
@@ -685,7 +805,16 @@ def report(args):
             oos_groups, edgar, args.cache / "prices", benchmark, date(2019, 12, 1), date(2024, 6, 30))
         write_csv(args.output / "events_oos_all.csv", EVENT_FIELDS,
                   [[row.get(field, "") for field in EVENT_FIELDS] for row in oos_events])
-        lines += [""] + out_of_sample(args.oos, load_events(args.output / "events_oos_all.csv"), args.output)
+        oos_lines, oos_own = out_of_sample(
+            args.oos, load_events(args.output / "events_oos_all.csv"), args.output, args.hits)
+        lines += [""] + oos_lines
+        lines += ["", "## Own-filing variants: both windows (pre-registered addendum)", "",
+                  "A variant counts only if it passes in both windows.", ""]
+        for name in OWN_TESTS:
+            calls = [verdict(*sample_own[name]), verdict(*oos_own[name])]
+            final = "Passes both" if calls == ["Edge", "Edge"] else (
+                "Overfit: in-sample only" if calls[0] == "Edge" else "Fails")
+            lines.append(f"- {name}: 2024–26 {calls[0].lower()}, 2020–23 {calls[1].lower()}. **{final}.**")
     else:
         lines += ["", "## Test 4: out-of-sample run", "", "Not run: no out-of-sample scan was supplied."]
     text = "\n".join(lines) + "\n"
@@ -702,6 +831,7 @@ def main():
     pull.add_argument("--shard", type=int, required=True)
     pull.add_argument("--shards", type=int, required=True)
     pull.add_argument("--cache", type=Path, default=Path(".cache/edgar-tests"))
+    pull.add_argument("--oos", type=Path, help="vgt_oos results; also pull own filings for 2018-2023")
     build = sub.add_parser("report")
     build.add_argument("--reference", type=Path, required=True)
     build.add_argument("--hits", type=Path, required=True)
@@ -714,7 +844,12 @@ def main():
         from backtest.sp500 import sec_client
         from collectors.sec import Edgar
 
-        collect(args.reference, args.output, args.shard, args.shards, Edgar(sec_client(args.cache / "edgar")))
+        edgar = Edgar(sec_client(args.cache / "edgar"))
+        collect(args.reference, args.output, args.shard, args.shards, edgar)
+        collect(args.reference, args.output, args.shard, args.shards, edgar, own=True, label="in_sample")
+        if args.oos and (args.oos / "coverage.csv").exists():
+            collect(args.oos, args.output, args.shard, args.shards, edgar, own=True,
+                    start=OOS_HIT_START, end=OOS_HIT_END, derive=True, label="oos")
     else:
         report(args)
 

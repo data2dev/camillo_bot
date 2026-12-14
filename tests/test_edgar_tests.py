@@ -12,7 +12,7 @@ class FakeEdgar:
         self.page = page
         self.calls = 0
 
-    def search(self, term, start, end, forms, offset=0):
+    def search(self, term, start, end, forms, offset=0, cik=None):
         self.calls += 1
         rows = [hit for day, hits in sorted(self.hits_by_day.items()) if start <= day <= end for hit in hits]
         total = len(rows)
@@ -74,6 +74,18 @@ class HitTests(unittest.TestCase):
         self.assertEqual(measures["All hits (recount)"]([month], [month])[0], 4)
         self.assertEqual(measures["Other companies' filings only"]([month], [month])[0], 2)
         self.assertEqual(measures["Distinct other filers"]([month], [month])[0], 1)
+
+
+class OwnTests(unittest.TestCase):
+    def test_own_measures_split_forms(self):
+        month = date(2024, 1, 1)
+        base = {"ticker": "T", "cik": "5", "term": "x", "month": month.isoformat()}
+        hits = [{**base, "filer_ciks": "5", "form": form} for form in ("8-K", "8-K", "10-Q", "6-K")]
+        hits.append({**base, "filer_ciks": "7", "form": "8-K"})
+        own = et.own_measures(hits, [{**base, "status": "complete"}])[("T", "5", "x")]
+        self.assertEqual(own["Own filings, all forms"]([month], [month])[0], 4)
+        self.assertEqual(own["Own 8-K only"]([month], [month])[0], 2)
+        self.assertEqual(own["Own 10-K and 10-Q only"]([month], [month])[0], 1)
 
 
 class UniverseTests(unittest.TestCase):
