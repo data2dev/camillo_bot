@@ -14,6 +14,15 @@ class WikipediaBacktestTest(unittest.TestCase):
         self.assertEqual(wp.reaction_timing(day, "2026-10-29", "2026-10-29T20:05:00.000Z"), "next")  # 16:05 ET
         self.assertIsNone(wp.reaction_timing(day, "2026-10-29", "2026-10-29T15:00:00.000Z"))  # market hours
         self.assertIsNone(wp.reaction_timing(day, "2026-10-28", "2026-10-29T11:00:00.000Z"))
+        self.assertEqual(wp.reaction_timing(day, "2026-10-28", "2026-10-29T11:00:00.000Z", strict=False), "same")
+
+    def test_report_date_mismatch_is_kept_separately(self):
+        sessions = [date(2025, 1, d) for d in (2, 3, 6, 7, 8, 9, 10, 13, 14, 15)]
+        prices = {d: 100.0 for d in sessions}
+        row = wp.build_event("WING", date(2025, 1, 6), "2025-01-05", "2025-01-06T12:00:00.000Z", "b",
+                             sessions, prices, prices, {})
+        self.assertEqual((row["status"], row["timing"], row["exit"]), ("report_date_mismatch", "same",
+                                                                       date(2025, 1, 6)))
 
     def test_window_uses_only_days_up_to_last_day(self):
         last = date(2025, 3, 31)

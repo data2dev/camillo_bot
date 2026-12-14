@@ -56,9 +56,9 @@ FEATURE_FIELDS = ("mean7", "mean28", "median7", "median28", "ratio", "median_rat
 
 # ---------------------------------------------------------------- pure logic
 
-def reaction_timing(filing: date, report_date: str, accepted: str):
+def reaction_timing(filing: date, report_date: str, accepted: str, strict=True):
     """Return "same", "next", or None when the release time cannot be read from the 8-K."""
-    if report_date != filing.isoformat():
+    if strict and report_date != filing.isoformat():
         return None
     stamp = datetime.fromisoformat(accepted.replace("Z", "+00:00")).astimezone(EASTERN)
     if stamp.date() != filing:
@@ -148,12 +148,12 @@ def as_float(value):
     return None if value in ("", None) else float(value)
 
 
-def evaluate_rule(rows, feature, threshold, horizon):
+def evaluate_rule(rows, feature, threshold, horizon, statuses=("ok",)):
     signal, other, skipped, tickers = [], [], 0, set()
     for row in rows:
         value = as_float(row.get(feature))
         stock, spy = as_float(row[f"stock_ret{horizon}"]), as_float(row[f"spy_ret{horizon}"])
-        if row["status"] != "ok" or value is None or stock is None or spy is None:
+        if row["status"] not in statuses or value is None or stock is None or spy is None:
             skipped += 1
             continue
         excess = stock - spy
@@ -196,6 +196,17 @@ def score(directory: Path):
         lines.append(f"| {name}{flag} | {len(signal) + len(other)} | {len(signal)} | {len(tickers)} | {sw} | {smean} "
                      f"| {smed} | {ow} | {omean} | {aw} | {amean} | {binomial_tail(wins, len(signal)):.3f} "
                      f"| {permutation_p(signal, other):.3f} |")
+    relaxed = ("ok", "report_date_mismatch")
+    lines += ["", "Exploratory (added after the first run): the pre-registered timing check skips 8-Ks whose report "
+                  "date differs from the filing date, which removed every Wingstop event. This table also keeps "
+                  "those events when the acceptance time is clearly premarket or after hours.", "",
+              "| Rule | Scored | Signals | Signal wins | Signal mean | Non-signal mean | Permutation p |",
+              "|---|---|---|---|---|---|---|"]
+    for name, (feature, threshold, horizon) in RULES.items():
+        signal, other, _, _ = evaluate_rule(rows, feature, threshold, horizon, relaxed)
+        sw, smean, _ = summary(signal)
+        lines.append(f"| {name} | {len(signal) + len(other)} | {len(signal)} | {sw} | {smean} "
+                     f"| {summary(other)[1]} | {permutation_p(signal, other):.3f} |")
     scored = [r for r in rows if r["status"] == "ok" and as_float(r["ratio"]) is not None]
     ratio = [as_float(r["ratio"]) for r in scored]
     excess = [as_float(r["stock_ret"]) - as_float(r["spy_ret"]) for r in scored]
@@ -349,6 +360,9 @@ def build_event(ticker, filing, report_date, accepted, accession, sessions, benc
     row = dict.fromkeys(EVENT_FIELDS + FEATURE_FIELDS, "")
     row.update(ticker=ticker, filing=filing, report_date=report_date, accepted=accepted, accession=accession)
     timing = reaction_timing(filing, report_date, accepted)
+    mismatch = timing is None and reaction_timing(filing, report_date, accepted, strict=False) is not None
+    if mismatch:  # exploratory: acceptance time is clear, only the 8-K report date differs
+        timing = reaction_timing(filing, report_date, accepted, strict=False)
     row["timing"] = timing or "ambiguous"
     before = bisect_left(sessions, filing)
     if not before:
@@ -380,7 +394,7 @@ def build_event(ticker, filing, report_date, accepted, accession, sessions, benc
         row["exit5"] = exit5
         row["stock_ret5"] = f"{closes[exit5] / closes[entry] - 1:.6f}"
         row["spy_ret5"] = f"{benchmark[exit5] / benchmark[entry] - 1:.6f}"
-    row["status"] = "ok"  # a rule whose baseline is zero skips the event in evaluate_rule
+    row["status"] = "report_date_mismatch" if mismatch else "ok"  # a rule whose baseline is zero skips the event in evaluate_rule
     return row
 
 
