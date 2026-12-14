@@ -14,6 +14,7 @@ on:
           - trends
           - filing-language
           - filing-controls
+          - lazy-prices
       youtube_replay_run:
         description: Optional earlier YouTube run ID for replaying its saved inputs
         required: false
@@ -23,7 +24,11 @@ on:
         required: false
         type: string
       filing_replay_run:
-        description: For filing-controls, the run ID of a finished filing-language run
+        description: For filing-controls and lazy-prices, the run ID of a finished filing-language run
+        required: false
+        type: string
+      controls_replay_run:
+        description: For lazy-prices, the run ID of a finished filing-controls run (optional)
         required: false
         type: string
       filing_sample_size:
@@ -240,5 +245,52 @@ jobs:
         with:
           name: filing-controls
           path: data/backtest/filing_controls/
+          retention-days: 30
+          if-no-files-found: ignore
+  lazy-prices:
+    if: inputs.cohort == 'lazy-prices'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - uses: actions/download-artifact@v6
+        with:
+          name: filing-language
+          path: ${{ runner.temp }}/filing-language
+          run-id: ${{ inputs.filing_replay_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v6
+        if: inputs.controls_replay_run != ''
+        with:
+          name: filing-controls
+          path: ${{ runner.temp }}/filing-controls
+          run-id: ${{ inputs.controls_replay_run }}
+          github-token: ${{ github.token }}
+      - name: Compare risk factors and MD&A with a year earlier
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+        run: |
+          python -m backtest.lazy_prices all --study "$RUNNER_TEMP/filing-language" \
+            --controls "$RUNNER_TEMP/filing-controls/controls.csv"
+      - name: Publish report
+        if: always() && !cancelled()
+        run: |
+          if [ -f data/backtest/lazy_prices/lazy_prices_report.md ]; then
+            cat data/backtest/lazy_prices/lazy_prices_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: lazy-prices
+          path: data/backtest/lazy_prices/
           retention-days: 30
           if-no-files-found: ignore
