@@ -98,6 +98,10 @@ class UniverseTests(unittest.TestCase):
         coverage.append(self.row(99, "2021-02-01", 1e15))
         self.assertEqual(et.derive_top_ten(coverage)[2021], set(range(3, 13)))
 
+    def test_top_ten_uses_first_month_when_january_is_missing(self):
+        coverage = [self.row(cik, "2020-03-01", cik * 1e9) for cik in range(1, 13)]
+        self.assertEqual(et.derive_top_ten(coverage)[2020], set(range(3, 13)))
+
     def test_pool_uses_entry_month_and_window(self):
         coverage = [self.row(1, "2024-04-01", 2e10), self.row(1, "2024-05-01", 5e9)]
         groups = et.issuer_groups(coverage)

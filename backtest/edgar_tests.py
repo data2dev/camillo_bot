@@ -70,10 +70,16 @@ def qualifies(row, top_ten=None):
 
 def derive_top_ten(coverage, size=10):
     """Rank issuers by their prior year-end cap estimate in each January."""
+    # Caps are fixed per prior year-end, so any month of the year gives the same
+    # ranking. Use the first covered month (the universe can start after January).
+    first = {}
+    for row in coverage:
+        month = date.fromisoformat(row["month"])
+        first[month.year] = min(first.get(month.year, month), month)
     ranked = defaultdict(dict)
     for row in coverage:
         month = date.fromisoformat(row["month"])
-        if month.month == 1 and row.get("cik") and row.get("market_cap"):
+        if month == first[month.year] and row.get("cik") and row.get("market_cap"):
             ranked[month.year][int(row["cik"])] = float(row["market_cap"])
     return {
         year: {cik for cik, _ in sorted(caps.items(), key=lambda item: -item[1])[:size]}
