@@ -245,3 +245,19 @@ class WikidataLookupTests(unittest.TestCase):
         found = sources.product_candidates("940944", "DRI", 25)
         self.assertEqual(found, [("company", "Darden Restaurants"), ("brand", "Olive Garden"),
                                  ("subsidiary", "LongHorn Steakhouse")])
+
+
+class FakePageviews:
+    def get(self, url, max_age=None):
+        title = url.split("/user/")[1].split("/")[0]
+        return {"items": [{"timestamp": "2026121400", "views": 5 if title == "A" else 7}]}
+
+
+class SourcesViewsTests(unittest.TestCase):
+    def test_views_sums_titles_through_the_pageviews_client(self):
+        from walkforward.sources import Sources
+        sources = Sources.__new__(Sources)
+        sources.pageviews = FakePageviews()
+        views = sources.views(["A", "B"], date(2026, 12, 1), date(2026, 12, 14))
+        self.assertEqual(views, {date(2026, 12, 14): 12})
+        self.assertEqual(sources.total_views("A", date(2026, 12, 1), date(2026, 12, 14)), 5)
