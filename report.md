@@ -1,6 +1,6 @@
 # Walk-forward test: Wikipedia + Google Trends year over year
 
-Updated 2026-12-15 15:38 UTC. Protocol: `research/walk-forward-plan-2026-12-14.md`. Trade = Wikipedia 28-day views ≥ 1.5× last year **and** Trends last 4 weeks ≥ 1.5× last year. Excess = stock minus SPY, entry close to first reaction close.
+Updated 2026-12-16 06:05 UTC. Protocol: `research/walk-forward-plan-2026-12-14.md`. Trade = Wikipedia 28-day views ≥ 1.5× last year **and** Trends last 4 weeks ≥ 1.5× last year. Excess = stock minus SPY, entry close to first reaction close.
 
 ## Results
 
@@ -27,19 +27,20 @@ Trades vs other scored events, one-sided permutation p = 1.000; trade win rate v
 
 | Status | Decision / reason | Events |
 |---|---|---|
-| registered | registered | 5 |
+| decided | no_trade_wiki | 4 |
+| registered | registered | 1 |
 
 ## Decided events
 
 | Event | Cohort | Terms | Wikipedia YoY | Trends YoY | Decision | Excess | Status |
 |---|---|---|---|---|---|---|---|
+| CTAS_2026-12-17 | auto | Cintas | 0.8305 |  | no_trade_wiki |  | decided |
+| GIS_2026-12-17 | auto | Häagen-Dazs, General Mills, Betty Crocker | 0.7264 |  | no_trade_wiki |  | decided |
+| KMX_2026-12-17 | auto | CarMax | 0.4961 |  | no_trade_wiki |  | decided |
+| NKE_2026-12-17 | auto | Nike | 0.7367 |  | no_trade_wiki |  | decided |
 
-## Registered, awaiting decision (5)
+## Registered, awaiting decision (1)
 
 | Event | Entry close | Terms | Product source |
 |---|---|---|---|
-| CTAS_2026-12-17 | 2026-12-16 | Cintas | wikidata: Cintas (company) |
-| GIS_2026-12-17 | 2026-12-16 | Häagen-Dazs, General Mills, Betty Crocker | wikidata: Häagen-Dazs (subsidiary), General Mills (company), Betty Crocker (owned) |
-| KMX_2026-12-17 | 2026-12-16 | CarMax | wikidata: CarMax (company) |
-| NKE_2026-12-17 | 2026-12-16 | Nike | wikidata: Nike, Inc. (company) |
 | DRI_2026-12-18 | 2026-12-17 | Olive Garden, Darden Restaurants | wikidata: Olive Garden (subsidiary), Darden Restaurants (company) |
