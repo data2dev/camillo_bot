@@ -1,7 +1,7 @@
 name: Walk-forward
 
-# Live walk-forward test of the frozen Wikipedia + Google Trends rule.
-# Protocol: research/walk-forward-plan-2026-12-14.md. State: the walkforward-data branch.
+# Live walk-forward tests of the frozen Wikipedia + Google Trends rule and the EDGAR own-filings rule.
+# Protocols: research/walk-forward-plan-2026-12-14.md and research/edgar-walk-forward-plan-2026-12-14.md. State: the walkforward-data branch.
 on:
   schedule:
     - cron: '30 12 * * 1-5'   # morning: final Wikipedia check for today's entries, open Trends issues
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   walkforward:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 120
     env:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
     steps:
@@ -40,7 +40,7 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - name: Run offline tests
-        run: python -m unittest tests.test_walkforward -v
+        run: python -m unittest tests.test_walkforward tests.test_edgar_walkforward -v
       - name: Check out the ledger branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -64,6 +64,7 @@ jobs:
         if: always()
         run: |
           if [ -f ledger/report.md ]; then cat ledger/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f ledger/edgar/report.md ]; then cat ledger/edgar/report.md >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f ledger/events.csv ]; then
             python - <<'PY'
           import csv
@@ -73,6 +74,16 @@ jobs:
                       "wiki_ratio", "trends_ratio", "excess", "note")
               text = " | ".join(f"{k}={row[k]}" for k in keep if row[k]).replace("%", "%25")
               print(f"::notice title={row['id']}::{text}")
+          PY
+          fi
+          if [ -f ledger/edgar/alerts.csv ]; then
+            python - <<'PY'
+          import csv
+          for row in csv.DictReader(open("ledger/edgar/alerts.csv", encoding="utf-8")):
+              keep = ("term", "signal_date", "current", "prior", "sustained_ratio", "report_date", "entry_date",
+                      "excess_return", "status")
+              text = " | ".join(f"{k}={row[k]}" for k in keep if row[k]).replace("%", "%25")
+              print(f"::notice title=EDGAR {row['ticker']} {row['signal_date']}::{text}")
           PY
           fi
       - name: Save the ledger

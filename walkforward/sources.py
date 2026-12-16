@@ -39,7 +39,7 @@ class Sources:
         self.cache = cache
         agent = _agent()
         self.wiki = JsonClient(cache / "wikipedia", agent, interval=1.0)
-        self.views = JsonClient(cache / "pageviews", agent, interval=1.0)
+        self.pageviews = JsonClient(cache / "pageviews", agent, interval=1.0)
         self.wikidata = JsonClient(cache / "wikidata", agent, interval=1.0)
         self.edgar = JsonClient(cache / "sec", f"Camillo Bot Research {os.environ.get('SEC_CONTACT_EMAIL', '')}")
         self.nasdaq = JsonClient(cache / "nasdaq", "Mozilla/5.0", interval=1.0,
@@ -142,12 +142,12 @@ class Sources:
     def views(self, titles: list[str], start: date, end: date) -> dict[date, int]:
         total: dict[date, int] = {}
         for title in titles:
-            for day, count in daily_views(self.views, title, start, end).items():
+            for day, count in daily_views(self.pageviews, title, start, end).items():
                 total[day] = total.get(day, 0) + count
         return total
 
     def total_views(self, title: str, start: date, end: date) -> int:
-        return sum(daily_views(self.views, title, start, end).values())
+        return sum(daily_views(self.pageviews, title, start, end).values())
 
     # ------------------------------------------------------------ Google Trends "Trending now" RSS
 

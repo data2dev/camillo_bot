@@ -1,4 +1,4 @@
-"""Automated walk-forward test of the frozen Wikipedia + Google Trends year-over-year rule.
+"""Automated walk-forward tests: the Wikipedia + Google Trends rule, and the EDGAR own-filings rule.
 
 Protocol: research/walk-forward-plan-2026-12-14.md. Settings: config/walkforward.yaml.
 
@@ -7,7 +7,8 @@ Protocol: research/walk-forward-plan-2026-12-14.md. Settings: config/walkforward
 
 Each pass: register upcoming consumer earnings from the Nasdaq calendar, log the Google Trends
 "Trending now" RSS feed, decide events whose entry close is due, and score events whose
-reaction close has passed. State lives in the ledger folder (the walkforward-data branch).
+reaction close has passed. Once a day it also runs the EDGAR walk-forward (walkforward/edgar.py).
+State lives in the ledger folder (the walkforward-data branch).
 """
 
 import argparse
@@ -470,7 +471,7 @@ def main(argv=None):
     parser.add_argument("--cache", type=Path, default=Path("data/cache"))
     parser.add_argument("--now", type=datetime.fromisoformat, help="override the clock (UTC, for replays)")
     parser.add_argument("--report", action="store_true", help="only rebuild report.md")
-    parser.add_argument("--skip", nargs="*", default=[], choices=["register", "rss", "decide", "score"])
+    parser.add_argument("--skip", nargs="*", default=[], choices=["register", "rss", "decide", "score", "edgar"])
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -481,13 +482,15 @@ def main(argv=None):
     ledger = Ledger(args.ledger)
     errors = []
     if not args.report:
+        from walkforward.edgar import run as edgar_walkforward
         from walkforward.sources import GitHubIssues, Sources
         sources = Sources(args.cache)
         issues = GitHubIssues(os.environ.get("GITHUB_REPOSITORY"), os.environ.get("WALKFORWARD_ISSUE_TOKEN"))
         stages = [("register", lambda: register(ledger, sources, config, now)),
                   ("rss", lambda: log_rss(ledger, sources, now)),
                   ("decide", lambda: decide(ledger, sources, issues, config, now)),
-                  ("score", lambda: score(ledger, sources, config, now))]
+                  ("score", lambda: score(ledger, sources, config, now)),
+                  ("edgar", lambda: edgar_walkforward(ledger.root, args.cache, now))]
         for name, stage in stages:
             if name in args.skip:
                 continue
