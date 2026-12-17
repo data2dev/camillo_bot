@@ -107,11 +107,19 @@ def register(ledger, sources, config, now):
     universe, holidays = config["universe"], config["holidays"]
     core = config["core"]
     known = {(r["ticker"], r["earnings_date"]) for r in ledger.rows.values()}
-    for offset in range(config["timing"]["calendar_lookahead_days"] + 1):
-        day = today + timedelta(days=offset)
-        if day.weekday() >= 5:
+    days = [today + timedelta(days=k) for k in range(config["timing"]["calendar_lookahead_days"] + 1)]
+    days = [d for d in days if d.weekday() < 5]
+    failed = []
+    for day in days:
+        try:
+            listing = sources.earnings_calendar(day)
+        except OSError as error:  # timeouts and network errors: the next run reads this day again
+            LOG.warning("Nasdaq calendar for %s unavailable: %s", day, error)
+            failed.append(day)
+            if len(failed) >= 2 and len(failed) == days.index(day) + 1:
+                break  # the first days all failed: the service is down, try again next run
             continue
-        for item in sources.earnings_calendar(day):
+        for item in listing:
             ticker = (item.get("symbol") or "").strip().upper()
             if not ticker or (ticker, day.isoformat()) in known:
                 continue
@@ -131,6 +139,8 @@ def register(ledger, sources, config, now):
             if lead < config["timing"]["registration_lead_sessions"]:
                 row.update(status="late_registration", note=f"registered {lead} sessions before entry")
             ledger.rows[row["id"]] = row
+    if failed:
+        LOG.warning("Nasdaq calendar unavailable for %s", ", ".join(map(str, failed)))
     # Look up products for new events, and retry earlier lookups that failed (for example a timeout),
     # as long as the event is still far enough from its entry close.
     for row in ledger.rows.values():
@@ -145,6 +155,20 @@ def register(ledger, sources, config, now):
         except Exception as error:  # keep going; the next run retries
             row["note"] = f"product lookup failed, will retry: {error}"[:300]
         LOG.info("registered %s (%s) %s: %s", row["id"], row["cohort"], row["status"], row["product_source"] or row["note"])
+    marker = ledger.root / "calendar_last_ok.txt"
+    if len(failed) < len(days) and not (failed and failed[0] == days[0] and len(failed) >= 2):
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(now.isoformat() + "\n", encoding="utf-8")
+    elif failed:
+        stamps = [r["registered_at"] for r in ledger.rows.values() if r["registered_at"]]
+        if marker.exists():
+            stamps.append(marker.read_text().strip())
+        last_ok = max((datetime.fromisoformat(t) for t in stamps), default=None)
+        # A short outage is harmless: events are registered up to 14 days ahead. Fail the run only
+        # when the calendar has been unreachable for 3 days, so it gets noticed.
+        if last_ok is None or now - last_ok > timedelta(days=3):
+            raise RuntimeError("Nasdaq earnings calendar unreachable for 3 days; new events are not being registered")
+        print(f"::warning title=Nasdaq calendar unreachable::Skipped this run; last read {last_ok:%Y-%m-%d %H:%M} UTC")
 
 
 def screen(item, ticker, day, sources, universe, core):

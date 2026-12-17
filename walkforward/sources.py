@@ -13,6 +13,8 @@ from collectors.sec import SUBMISSIONS
 from utils.http import JsonClient
 
 NASDAQ = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
+NASDAQ_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0 Safari/537.36")
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 TRENDS_RSS = "https://trends.google.com/trending/rss?geo=US"
 
@@ -42,8 +44,10 @@ class Sources:
         self.pageviews = JsonClient(cache / "pageviews", agent, interval=1.0)
         self.wikidata = JsonClient(cache / "wikidata", agent, interval=1.0)
         self.edgar = JsonClient(cache / "sec", f"Camillo Bot Research {os.environ.get('SEC_CONTACT_EMAIL', '')}")
-        self.nasdaq = JsonClient(cache / "nasdaq", "Mozilla/5.0", interval=1.0,
-                                 headers={"Accept": "application/json"})
+        # api.nasdaq.com tends to hang, rather than refuse, requests that lack browser-like headers.
+        self.nasdaq = JsonClient(cache / "nasdaq", NASDAQ_AGENT, interval=1.0, headers={
+            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+            "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
         self._tickers = None
 
     # ------------------------------------------------------------ Nasdaq earnings calendar
