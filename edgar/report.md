@@ -1,11 +1,11 @@
 # EDGAR walk-forward: own filings, all forms (VGT universe)
 
-Updated 2026-12-16 06:05 UTC. Protocol: `research/edgar-walk-forward-plan-2026-12-14.md`. Win = positive return that also beats RSP, entry close before the report date to the first close after it.
+Updated 2026-12-17 18:00 UTC. Protocol: `research/edgar-walk-forward-plan-2026-12-14.md`. Win = positive return that also beats RSP, entry close before the report date to the first close after it.
 
 | Group | Events | Won and beat RSP | Mean return | Mean vs RSP |
 |---|---|---|---|---|
 | Signal trades | 0 | 0 (–) | – | – |
-| No-signal pool | 0 | 0 (–) | – | – |
+| No-signal pool | 1 | 1 (100%) | +27.68% | +25.36% |
 
 Permutation p (wins) = –, p (vs RSP) = –.
 
