@@ -261,3 +261,35 @@ class SourcesViewsTests(unittest.TestCase):
         views = sources.views(["A", "B"], date(2026, 12, 1), date(2026, 12, 14))
         self.assertEqual(views, {date(2026, 12, 14): 12})
         self.assertEqual(sources.total_views("A", date(2026, 12, 1), date(2026, 12, 14)), 5)
+
+
+class CalendarOutageTests(unittest.TestCase):
+    def test_register_skips_failed_days_and_keeps_going(self):
+        class Flaky:
+            calls = []
+
+            def earnings_calendar(self, day):
+                self.calls.append(day)
+                if day == date(2026, 12, 18):
+                    raise TimeoutError("The read operation timed out")
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger, config = run.Ledger(Path(tmp)), run.load_config()
+            flaky = Flaky()
+            run.register(ledger, flaky, config, datetime(2026, 12, 17, 15, tzinfo=timezone.utc))
+            self.assertIn(date(2026, 12, 21), flaky.calls)
+
+    def test_register_stops_early_and_reports_a_full_outage(self):
+        class Down:
+            calls = 0
+
+            def earnings_calendar(self, day):
+                Down.calls += 1
+                raise TimeoutError("The read operation timed out")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger, config = run.Ledger(Path(tmp)), run.load_config()
+            with self.assertRaises(RuntimeError):
+                run.register(ledger, Down(), config, datetime(2026, 12, 17, 15, tzinfo=timezone.utc))
+            self.assertEqual(Down.calls, 2)
