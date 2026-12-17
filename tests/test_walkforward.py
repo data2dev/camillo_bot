@@ -290,6 +290,8 @@ class CalendarOutageTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             ledger, config = run.Ledger(Path(tmp)), run.load_config()
-            with self.assertRaises(RuntimeError):
-                run.register(ledger, Down(), config, datetime(2026, 12, 17, 15, tzinfo=timezone.utc))
-            self.assertEqual(Down.calls, 2)
+            (Path(tmp) / "calendar_last_ok.txt").write_text("2026-12-16T12:00:00+00:00\n")
+            run.register(ledger, Down(), config, datetime(2026, 12, 17, 15, tzinfo=timezone.utc))
+            self.assertEqual(Down.calls, 2)  # stops after the first two days fail
+            with self.assertRaises(RuntimeError):  # down for more than 3 days
+                run.register(ledger, Down(), config, datetime(2026, 12, 20, 15, tzinfo=timezone.utc))
