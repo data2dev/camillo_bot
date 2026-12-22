@@ -1,6 +1,7 @@
 """Network sources for the walk-forward test: Nasdaq calendar, SEC, Wikidata, Wikipedia, Trends RSS, GitHub."""
 
 import json
+import logging
 import os
 import re
 from datetime import date
@@ -11,8 +12,11 @@ from urllib.request import Request, urlopen
 from backtest.wikipedia import daily_views, resolve_article
 from collectors.sec import SUBMISSIONS
 from utils.http import JsonClient
+from walkforward import rules
 
+LOG = logging.getLogger("walkforward.sources")
 NASDAQ = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
+ALPHA_VANTAGE = "https://www.alphavantage.co/query"
 NASDAQ_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/131.0 Safari/537.36")
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
@@ -49,12 +53,43 @@ class Sources:
             "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
             "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
         self._tickers = None
+        self._nasdaq_down = False
+        self._av = None
 
     # ------------------------------------------------------------ Nasdaq earnings calendar
 
     def earnings_calendar(self, day: date) -> list[dict]:
-        payload = self.nasdaq.get(NASDAQ.format(day=day.isoformat()), max_age=6 * 3600)
-        return (payload.get("data") or {}).get("rows") or []
+        """Nasdaq's listing for the day; Alpha Vantage once Nasdaq times out and a key is set."""
+        if not self._nasdaq_down:
+            try:
+                payload = self.nasdaq.get(NASDAQ.format(day=day.isoformat()), max_age=6 * 3600)
+                return (payload.get("data") or {}).get("rows") or []
+            except OSError:
+                if not os.environ.get("ALPHAVANTAGE_API_KEY", "").strip():
+                    raise
+                self._nasdaq_down = True
+        return self._alpha_vantage().get(day, [])
+
+    def _alpha_vantage(self) -> dict[date, list[dict]]:
+        """One EARNINGS_CALENDAR call per run (the free key allows 25 a day), as Nasdaq-shaped rows."""
+        if self._av is None:
+            key = os.environ["ALPHAVANTAGE_API_KEY"].strip()
+            url = f"{ALPHA_VANTAGE}?{urlencode({'function': 'EARNINGS_CALENDAR', 'horizon': '3month', 'apikey': key})}"
+            with urlopen(Request(url, headers={"User-Agent": _agent()}), timeout=60) as response:
+                text = response.read().decode("utf-8")
+            self._av = rules.parse_alpha_vantage(text)
+            LOG.info("Nasdaq timed out; using the Alpha Vantage calendar (%d rows over %d dates)",
+                     sum(len(v) for v in self._av.values()), len(self._av))
+        return self._av
+
+    def market_cap(self, ticker: str) -> float | None:
+        """Current market cap from Yahoo, for calendar rows that carry none (Alpha Vantage)."""
+        import yfinance as yf
+        try:
+            value = yf.Ticker(ticker).fast_info["marketCap"]
+        except Exception:  # missing quote data: the event is screened out
+            return None
+        return float(value) if value else None
 
     # ------------------------------------------------------------ SEC
 

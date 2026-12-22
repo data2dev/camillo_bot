@@ -295,3 +295,63 @@ class CalendarOutageTests(unittest.TestCase):
             self.assertEqual(Down.calls, 2)  # stops after the first two days fail
             with self.assertRaises(RuntimeError):  # down for more than 3 days
                 run.register(ledger, Down(), config, datetime(2026, 12, 20, 15, tzinfo=timezone.utc))
+
+
+AV_CSV = """symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay
+NKE,Nike Inc,2027-03-19,2027-02-28,0.3,USD,post-market
+CCL,Carnival Corp,2027-03-20,2027-02-28,,USD,pre-market
+BAD,Broken,not-a-date,,,USD,
+"""
+
+
+class AlphaVantageTests(unittest.TestCase):
+    def test_parse_groups_rows_by_report_date(self):
+        rows = rules.parse_alpha_vantage(AV_CSV)
+        self.assertEqual(rows[date(2027, 3, 19)][0]["symbol"], "NKE")
+        self.assertEqual(rows[date(2027, 3, 20)][0]["time"], "pre-market")
+        self.assertEqual(len(rows), 2)
+        with self.assertRaises(ValueError):
+            rules.parse_alpha_vantage('{"Information": "rate limit"}')
+
+    def test_calendar_falls_back_after_a_nasdaq_timeout(self):
+        import os
+        from unittest import mock
+        from walkforward.sources import Sources
+
+        class DeadNasdaq:
+            calls = 0
+
+            def get(self, url, max_age=None):
+                DeadNasdaq.calls += 1
+                raise TimeoutError("The read operation timed out")
+
+        sources = Sources.__new__(Sources)
+        sources.nasdaq, sources._nasdaq_down, sources._av = DeadNasdaq(), False, None
+        with mock.patch.dict(os.environ, {"ALPHAVANTAGE_API_KEY": ""}):
+            with self.assertRaises(TimeoutError):
+                sources.earnings_calendar(date(2027, 3, 19))
+        sources._av = rules.parse_alpha_vantage(AV_CSV)
+        with mock.patch.dict(os.environ, {"ALPHAVANTAGE_API_KEY": "key"}):
+            self.assertEqual(sources.earnings_calendar(date(2027, 3, 19))[0]["symbol"], "NKE")
+            self.assertEqual(sources.earnings_calendar(date(2027, 3, 20))[0]["symbol"], "CCL")
+        self.assertEqual(DeadNasdaq.calls, 2)  # Nasdaq is not retried once it has timed out with a key set
+
+    def test_screen_looks_up_cap_only_for_consumer_names(self):
+        class Fake:
+            looked_up = []
+
+            def cik(self, ticker):
+                return "1"
+
+            def submissions(self, cik):
+                return {"sic": "5812", "filings": {"recent": {"form": ["10-Q", "8-K"]}}}
+
+            def market_cap(self, ticker):
+                self.looked_up.append(ticker)
+                return 5e9
+
+        config = run.load_config()
+        row = run.screen({"symbol": "EAT", "name": "Brinker", "marketCap": ""}, "EAT", date(2027, 1, 27),
+                         Fake(), config["universe"], config["core"])
+        self.assertEqual(row["market_cap"], "5000000000")
+        self.assertEqual(Fake.looked_up, ["EAT"])

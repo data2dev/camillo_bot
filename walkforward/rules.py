@@ -36,6 +36,21 @@ def parse_market_cap(text: str | None) -> float | None:
     return float(digits) if digits else None
 
 
+def parse_alpha_vantage(text: str) -> dict[date, list[dict]]:
+    """Alpha Vantage EARNINGS_CALENDAR CSV -> {report date: [Nasdaq-shaped rows]}."""
+    if not text.lstrip().startswith("symbol"):
+        raise ValueError(f"Alpha Vantage did not return a calendar: {text.strip()[:200]}")
+    by_day: dict[date, list[dict]] = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        try:
+            day = date.fromisoformat(row["reportDate"])
+        except (KeyError, ValueError):
+            continue
+        by_day.setdefault(day, []).append({"symbol": row.get("symbol", ""), "name": row.get("name", ""),
+                                           "marketCap": "", "time": row.get("timeOfTheDay", "")})
+    return by_day
+
+
 def is_consumer(sic: str | int | None, ranges) -> bool:
     try:
         code = int(sic)
