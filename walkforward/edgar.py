@@ -326,6 +326,10 @@ class EdgarWalkForward:
                 key = (cik, filing.isoformat())
                 if key in rows and rows[key]["status"] in {"scored", "not_eligible", "before_go_live"}:
                     continue
+                if (reported or filing) < date(2026, 12, 15):
+                    rows[key] = {"ticker": ticker, "cik": cik, "filing_date": filing, "report_date": reported,
+                                 "status": "before_go_live"}
+                    continue
                 plan = plan_trade(filing - timedelta(days=1), {filing: reported}, sessions)
                 row = {"ticker": ticker, "cik": cik, **{k: plan.get(k) for k in BASE_FIELDS if k in plan}}
                 if plan["status"] == "signal_unavailable_at_entry":

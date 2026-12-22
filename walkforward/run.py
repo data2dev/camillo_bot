@@ -113,7 +113,7 @@ def register(ledger, sources, config, now):
     for day in days:
         try:
             listing = sources.earnings_calendar(day)
-        except OSError as error:  # timeouts and network errors: the next run reads this day again
+        except (OSError, ValueError) as error:  # timeouts, network errors, a refused key: retried next run
             LOG.warning("Nasdaq calendar for %s unavailable: %s", day, error)
             failed.append(day)
             if len(failed) >= 2 and len(failed) == days.index(day) + 1:
@@ -178,12 +178,18 @@ def screen(item, ticker, day, sources, universe, core):
         return None
     is_core = ticker in core
     cap = rules.parse_market_cap(item.get("marketCap"))
-    if not is_core and (cap is None or not universe["min_market_cap"] <= cap <= universe["max_market_cap"]):
+    in_band = lambda value: value is not None and universe["min_market_cap"] <= value <= universe["max_market_cap"]  # noqa: E731
+    listed_cap = cap is not None
+    if not is_core and listed_cap and not in_band(cap):
         return None
     submission = sources.submissions(cik)
     sic = submission.get("sic", "")
     if not is_core and not rules.is_consumer(sic, universe["consumer_sic"]):
         return None
+    if not listed_cap:  # Alpha Vantage rows carry no market cap: look it up only for consumer names
+        cap = sources.market_cap(ticker)
+        if not is_core and not in_band(cap):
+            return None
     forms = set(submission["filings"]["recent"]["form"][:200])
     if not is_core and not ({"10-Q", "10-K"} & forms and "8-K" in forms):
         return None  # 20-F/6-K filers: release times cannot be read the same way
