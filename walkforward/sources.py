@@ -1,6 +1,7 @@
 """Network sources for the walk-forward test: Nasdaq calendar, SEC, Wikidata, Wikipedia, Trends RSS, GitHub."""
 
 import json
+import logging
 import os
 import re
 from datetime import date
@@ -13,6 +14,7 @@ from collectors.sec import SUBMISSIONS
 from utils.http import JsonClient
 from walkforward import rules
 
+LOG = logging.getLogger("walkforward.sources")
 NASDAQ = "https://api.nasdaq.com/api/calendar/earnings?date={day}"
 ALPHA_VANTAGE = "https://www.alphavantage.co/query"
 NASDAQ_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -76,6 +78,8 @@ class Sources:
             with urlopen(Request(url, headers={"User-Agent": _agent()}), timeout=60) as response:
                 text = response.read().decode("utf-8")
             self._av = rules.parse_alpha_vantage(text)
+            LOG.info("Nasdaq timed out; using the Alpha Vantage calendar (%d rows over %d dates)",
+                     sum(len(v) for v in self._av.values()), len(self._av))
         return self._av
 
     def market_cap(self, ticker: str) -> float | None:
