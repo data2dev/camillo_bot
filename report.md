@@ -1,6 +1,6 @@
 # Walk-forward test: Wikipedia + Google Trends year over year
 
-Updated 2026-12-22 23:52 UTC. Protocol: `research/walk-forward-plan-2026-12-14.md`. Trade = Wikipedia 28-day views ≥ 1.5× last year **and** Trends last 4 weeks ≥ 1.5× last year. Excess = stock minus SPY, entry close to first reaction close.
+Updated 2026-12-23 01:39 UTC. Protocol: `research/walk-forward-plan-2026-12-14.md`. Trade = Wikipedia 28-day views ≥ 1.5× last year **and** Trends last 4 weeks ≥ 1.5× last year. Excess = stock minus SPY, entry close to first reaction close.
 
 ## Results
 
