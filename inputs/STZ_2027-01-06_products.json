@@ -1,0 +1,54 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Constellation Brands"
+  ],
+  [
+   "subsidiary",
+   "Matthew Clark"
+  ],
+  [
+   "subsidiary",
+   "Opus One Winery"
+  ],
+  [
+   "owned",
+   "Ballast Point Brewing Company"
+  ],
+  [
+   "owned",
+   "Simi Winery"
+  ],
+  [
+   "owned",
+   "St. Pauli Girl"
+  ],
+  [
+   "owned",
+   "Svedka"
+  ],
+  [
+   "product",
+   "Wine"
+  ]
+ ],
+ "views_ranking": {
+  "Constellation Brands": 80733,
+  "Matthew Clark": 3671,
+  "Opus One Winery": 15875,
+  "Ballast Point Brewing Company": 19323,
+  "Simi Winery": 1217,
+  "St. Pauli Girl": 34306,
+  "Svedka": 28263,
+  "Wine": 245036
+ },
+ "window": [
+  "2025-12-23",
+  "2026-12-22"
+ ],
+ "chosen": [
+  "Wine",
+  "Constellation Brands"
+ ]
+}

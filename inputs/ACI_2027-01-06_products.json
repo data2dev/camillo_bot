@@ -1,0 +1,65 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Albertsons"
+  ],
+  [
+   "subsidiary",
+   "Acme Markets"
+  ],
+  [
+   "subsidiary",
+   "Balducci's"
+  ],
+  [
+   "subsidiary",
+   "Jewel-Osco"
+  ],
+  [
+   "subsidiary",
+   "Osco Drug and Sav-on Drugs"
+  ],
+  [
+   "subsidiary",
+   "Shaw's and Star Market"
+  ],
+  [
+   "subsidiary",
+   "United Supermarkets"
+  ],
+  [
+   "subsidiary",
+   "Vons"
+  ],
+  [
+   "owned",
+   "Haggen (supermarket)"
+  ],
+  [
+   "owned",
+   "Plated (meal kits)"
+  ]
+ ],
+ "views_ranking": {
+  "Albertsons": 207248,
+  "Acme Markets": 51909,
+  "Balducci's": 7616,
+  "Jewel-Osco": 57667,
+  "Osco Drug and Sav-on Drugs": 10239,
+  "Shaw's and Star Market": 30323,
+  "United Supermarkets": 17907,
+  "Vons": 37592,
+  "Haggen (supermarket)": 15658,
+  "Plated (meal kits)": 13161
+ },
+ "window": [
+  "2025-12-23",
+  "2026-12-22"
+ ],
+ "chosen": [
+  "Albertsons",
+  "Jewel-Osco",
+  "Acme Markets"
+ ]
+}

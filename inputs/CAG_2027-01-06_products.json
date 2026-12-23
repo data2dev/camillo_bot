@@ -1,0 +1,75 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Conagra Brands"
+  ],
+  [
+   "subsidiary",
+   "Birds Eye"
+  ],
+  [
+   "subsidiary",
+   "Pinnacle Foods"
+  ],
+  [
+   "owned",
+   "Chef Boyardee"
+  ],
+  [
+   "owned",
+   "Hebrew National"
+  ],
+  [
+   "owned",
+   "Hunt's"
+  ],
+  [
+   "owned",
+   "La Choy"
+  ],
+  [
+   "owned",
+   "Orville Redenbacher's"
+  ],
+  [
+   "owned",
+   "PAM (cooking oil)"
+  ],
+  [
+   "owned",
+   "Slim Jim (snack food)"
+  ],
+  [
+   "owned",
+   "Wolf Brand Chili"
+  ],
+  [
+   "manufactured",
+   "Parkay"
+  ]
+ ],
+ "views_ranking": {
+  "Conagra Brands": 92658,
+  "Birds Eye": 43205,
+  "Pinnacle Foods": 12821,
+  "Chef Boyardee": 121915,
+  "Hebrew National": 26683,
+  "Hunt's": 20629,
+  "La Choy": 14425,
+  "Orville Redenbacher's": 18532,
+  "PAM (cooking oil)": 9472,
+  "Slim Jim (snack food)": 73609,
+  "Wolf Brand Chili": 8578,
+  "Parkay": 8489
+ },
+ "window": [
+  "2025-12-23",
+  "2026-12-22"
+ ],
+ "chosen": [
+  "Chef Boyardee",
+  "Conagra Brands",
+  "Slim Jim (snack food)"
+ ]
+}
