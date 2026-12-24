@@ -1,6 +1,6 @@
 # Walk-forward test: Wikipedia + Google Trends year over year
 
-Updated 2026-12-24 01:45 UTC. Protocol: `research/walk-forward-plan-2026-12-14.md`. Trade = Wikipedia 28-day views ≥ 1.5× last year **and** Trends last 4 weeks ≥ 1.5× last year. Excess = stock minus SPY, entry close to first reaction close.
+Updated 2026-12-24 19:09 UTC. Protocol: `research/walk-forward-plan-2026-12-14.md`. Trade = Wikipedia 28-day views ≥ 1.5× last year **and** Trends last 4 weeks ≥ 1.5× last year. Excess = stock minus SPY, entry close to first reaction close.
 
 ## Results
 
@@ -28,7 +28,7 @@ Trades vs other scored events, one-sided permutation p = 1.000; trade win rate v
 | Status | Decision / reason | Events |
 |---|---|---|
 | no_articles | no_articles | 1 |
-| registered | registered | 4 |
+| registered | registered | 5 |
 | scored | no_trade_wiki | 5 |
 
 ## Decided events
@@ -41,7 +41,7 @@ Trades vs other scored events, one-sided permutation p = 1.000; trade win rate v
 | KMX_2026-12-17 | auto | CarMax | 0.4961 |  | no_trade_wiki | +10.60% | scored |
 | NKE_2026-12-17 | auto | Nike | 0.7367 |  | no_trade_wiki | -10.31% | scored |
 
-## Registered, awaiting decision (4)
+## Registered, awaiting decision (5)
 
 | Event | Entry close | Terms | Product source |
 |---|---|---|---|
@@ -49,3 +49,4 @@ Trades vs other scored events, one-sided permutation p = 1.000; trade win rate v
 | CAG_2027-01-06 | 2027-01-05 | Chef Boyardee, Conagra Brands, Slim Jim | wikidata: Chef Boyardee (owned), Conagra Brands (company), Slim Jim (snack food) (owned) |
 | PSMT_2027-01-06 | 2027-01-05 | PriceSmart | wikidata: PriceSmart (company) |
 | STZ_2027-01-06 | 2027-01-05 | Wine, Constellation Brands | wikidata: Wine (product), Constellation Brands (company) |
+| LW_2027-01-07 | 2027-01-06 | Lamb Weston | wikidata: Lamb Weston (company) |
