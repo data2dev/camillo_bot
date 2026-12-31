@@ -1,0 +1,24 @@
+{
+ "candidates": [
+  [
+   "company",
+   "Helen of Troy Limited"
+  ],
+  [
+   "subsidiary",
+   "OXO (kitchen utensils brand)"
+  ]
+ ],
+ "views_ranking": {
+  "Helen of Troy Limited": 40121,
+  "OXO (kitchen utensils brand)": 27712
+ },
+ "window": [
+  "2025-12-31",
+  "2026-12-30"
+ ],
+ "chosen": [
+  "Helen of Troy Limited",
+  "OXO (kitchen utensils brand)"
+ ]
+}
